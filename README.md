@@ -48,6 +48,12 @@ MIT の生成器を通しても由来は消えない。
 
 ### 入手と生成
 
+> ⚠️ **`darasa-morph` と `darasa-gloss-ja` は公開準備中です。**
+> API サーバーを別リポジトリに分ける作業（`darasa-morph`）が終わってから公開します。
+> それまで下の `git clone` の2行は通りません。
+> 生成器そのものと、生成の入力のうち `vocab-source.tsv` / `overrides.tsv`
+> （`darasa-vocab-cards`）は既に公開されています。
+
 ```sh
 git clone https://github.com/shigetaichi/darasa-morph.git       ../darasa-morph
 git clone https://github.com/shigetaichi/darasa-gloss-ja.git    ../darasa-gloss-ja
