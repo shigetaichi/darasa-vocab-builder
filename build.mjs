@@ -1,0 +1,303 @@
+#!/usr/bin/env node
+// scripts/build-vocab/build.mjs
+//
+// 段階4 Q1 — cards.json / roots.json を生成し、darasa-vocab-cards に置く。
+//
+//   node scripts/build-vocab/build.mjs [--dry-run] [--out <dir>] [--refresh]
+//
+// ⚠️ 生成物は **GPL v2 の別リポジトリ**へ書く（PHASE4-PLAN.md §4.13）。
+//    このリポジトリに cards.json をコミットしない。npm run build は読まない。
+
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+import { PATHS, FREQUENCY, GENERATOR_VERSION, MORPH_API_BASE } from './config.mjs';
+import { extractAll } from './extract.mjs';
+import { cleanItem } from './clean.mjs';
+import { analyzeSurfaces, requireApi } from './analyze.mjs';
+import { resolveLemma } from './resolve.mjs';
+import { readLexicon, readFrequencyOrder } from './ledger.mjs';
+import {
+  readGlossTsv,
+  writeGlossTsv,
+  applyGloss,
+  publishableGlosses,
+  fulfillment,
+} from './gloss.mjs';
+import {
+  buildVocabCards,
+  buildFrequencyCards,
+  buildRoots,
+  findBareCollisions,
+  findDiacCollisions,
+} from './cards.mjs';
+import { serializeCards, serializeRoots, toJson, FORBIDDEN_CARD_KEYS } from './serialize.mjs';
+import { renderReport } from './report.mjs';
+
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(name);
+const opt = (name, fallback) => {
+  const at = argv.indexOf(name);
+  return at === -1 ? fallback : argv[at + 1];
+};
+
+const DRY_RUN = flag('--dry-run');
+/** 出力先。検証では一時ディレクトリを指す */
+const OUT_DIR = path.resolve(opt('--out', PATHS.cardsRepo));
+const REFRESH = flag('--refresh');
+/** 訳語オーバーレイへの流し込みを飛ばす（検証で2回回すときに使う） */
+const NO_GLOSS = flag('--no-gloss');
+/** 生成時刻を固定できるようにする。2回生成の一致検査で使う */
+const GENERATED_AT = process.env.SOURCE_DATE ?? new Date().toISOString();
+
+const log = (msg) => process.stderr.write(msg + '\n');
+const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
+
+function hashFile(file) {
+  try {
+    return sha256(fs.readFileSync(file));
+  } catch (err) {
+    if (err.code === 'ENOENT') return 'absent';
+    throw err;
+  }
+}
+
+/**
+ * 人が決めた同音語の割り当て（darasa-vocab-cards/overrides.tsv）。
+ *
+ * `عَيْنٌ`（目）は calima では `عَيْن_2`(eye) / `_3`(water spring) / `_4`(letter name) に
+ * 割れ、母音を付けても品詞でも区別できない。頻度順は当てにならない
+ * （VOCAB-DATA.md §4.1 の全寄せの歪み）ので、**人が決めた分だけ表に書く。**
+ *
+ * ⚠️ この表は生成物と同じ GPL v2 のリポジトリに置く。
+ *    calima のレンマ識別子を arabic 側に持ち込まないためである（§4.13）。
+ */
+function readOverrides(dir) {
+  const file = path.join(dir, 'overrides.tsv');
+  const out = new Map();
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return { map: out, file, present: false };
+    throw err;
+  }
+  for (const line of text.split('\n')) {
+    if (line === '' || line.startsWith('#')) continue;
+    const [surface, lemmaId] = line.split('\t');
+    if (surface && lemmaId) out.set(surface, lemmaId);
+  }
+  return { map: out, file, present: true };
+}
+
+async function main() {
+  const meta = await requireApi();
+  log(`解析 API: ${MORPH_API_BASE} / kb_version ${meta.kb_version}`);
+
+  // ---- 入力 -----------------------------------------------------------------
+  const lexicon = readLexicon(PATHS.lexicon);
+  const freqOrder = readFrequencyOrder(PATHS.lemmaFreq);
+  const rankOf = new Map(freqOrder.map((f) => [f.lemma_id, f.rank]));
+  // freq はビルド時にしか使わない。cards.json にも UI にも出さない（§4.14）
+  const freqOf = new Map(freqOrder.map((f) => [f.lemma_id, f.freq]));
+  // overrides.tsv は**入力**なので、出力先ではなく常に本来のリポジトリから読む
+  const overrides = readOverrides(PATHS.cardsRepo);
+
+  const { items, sources: mdxSources, files } = extractAll(PATHS.vocabDocs);
+  const entries = items.flatMap(cleanItem);
+  log(`教材: ${files.length} ファイル / ${items.length} 項目 → ${entries.length} 見出し`);
+
+  // ---- 解析 -----------------------------------------------------------------
+  const surfaces = [...new Set(entries.map((e) => e.surface))].sort();
+  // 複数語は /v1/analyze の対象外（「文や段落は受け取らない」）。投げると
+  // key をそのまま lemma_id にした偽の候補が返るので、はじめから送らない
+  const single = surfaces.filter((s) => !/\s/.test(s));
+  const multiword = surfaces.filter((s) => /\s/.test(s));
+  const { results } = await analyzeSurfaces(single, { refresh: REFRESH, log });
+
+  const lemmaOf = new Map();
+  const unresolved = [];
+  const homographPicks = [];
+  const overrideApplied = [];
+  const overrideUnused = new Set(overrides.map.keys());
+
+  for (const surface of single) {
+    const override = overrides.map.get(surface);
+    if (override) {
+      overrideUnused.delete(surface);
+      if (!lexicon.byId.has(override)) {
+        throw new Error(`overrides.tsv の lemma_id が台帳に無い: ${surface} → ${override}`);
+      }
+      lemmaOf.set(surface, { lemma_id: override });
+      overrideApplied.push({ surface, lemma_id: override });
+      continue;
+    }
+    const resolved = resolveLemma(surface, results.get(surface), { lexicon, rankOf });
+    if (!resolved) {
+      unresolved.push(surface);
+      continue;
+    }
+    lemmaOf.set(surface, resolved);
+    if (resolved.homographs.length > 0) {
+      homographPicks.push({
+        surface,
+        lemma_id: resolved.lemma_id,
+        rivals: resolved.homographs,
+        decidedByLemmaId: resolved.decidedByLemmaId,
+      });
+    }
+  }
+
+  // ---- カード ---------------------------------------------------------------
+  const { cards: vocabCards, seeds, surfaceToCard } = buildVocabCards(entries, lemmaOf, lexicon);
+  const freqCards = buildFrequencyCards(freqOrder, lexicon, new Set(vocabCards.keys()), FREQUENCY);
+  log(`カード: 教材 ${vocabCards.size} 枚 / 頻度補充 ${freqCards.size} 枚`);
+
+  // ---- 訳語オーバーレイ ------------------------------------------------------
+  // 教材の translation を darasa-gloss-ja へ流し込む（初版。§4.2）。
+  // 人が書いたものなので source: manual として扱ってよい。
+  const glossFile = PATHS.glossLemma;
+  const { header, rows } = readGlossTsv(glossFile);
+  // reviewed_at は人が読む日付なので現地時間で打つ（YYYY-MM-DD）
+  const today = new Date(GENERATED_AT).toLocaleDateString('sv-SE');
+  const seedRows = [...seeds.keys()].sort().map((id) => ({
+    id,
+    ja: seeds.get(id),
+    source: 'manual',
+    confidence: '1.0',
+    reviewed_at: today,
+  }));
+  const applied = applyGloss(rows, seedRows);
+  if (applied.rejected.length > 0) {
+    for (const r of applied.rejected) log(`  訳語の書き込みを拒否: ${r.reason}`);
+    throw new Error('訳語オーバーレイの検証に失敗した（§4.2）');
+  }
+  if (!DRY_RUN && !NO_GLOSS) {
+    const written = writeGlossTsv(glossFile, header, applied.rows);
+    log(
+      `訳語: ${glossFile} に ${written} 行` +
+        `（追加 ${applied.inserted.length} / 更新 ${applied.updated.length} / 温存 ${applied.kept.length}）`,
+    );
+  }
+
+  const glossRows = applied.rows;
+  const publishable = publishableGlosses(glossRows);
+
+  const allCards = [...vocabCards.values(), ...freqCards.values()];
+  for (const card of allCards) {
+    if (card.lemma_id) {
+      // 載せるのは manual だけ。mt は「下訳がある語」であって「訳語がある語」ではない
+      card.gloss_ja = publishable.get(card.lemma_id) ?? null;
+    }
+  }
+
+  // ---- 版（入力のハッシュ）---------------------------------------------------
+  // ⚠️ 版が上がっても card_id は変わらない（§4.13）。
+  //    版はカードの追加・訳語の更新を意味するのであって、識別子の変更ではない。
+  // ⚠️ `kb_version` を混ぜない。あれは**動いているサーバの状態**であって入力ではない。
+  //    訳語を1行足すと（cards.json と無関係に）変わるうえ、サーバを再起動するまで
+  //    古い値が返る。ファイルのハッシュだけで版を決める。
+  const versionInput = [
+    `generator=${GENERATOR_VERSION}`,
+    `calima=${meta.calima_version}`,
+    `frequency=${JSON.stringify(FREQUENCY)}`,
+    `lexicon=${hashFile(PATHS.lexicon)}`,
+    `lemma-freq=${hashFile(PATHS.lemmaFreq)}`,
+    `gloss=${sha256([...publishable.keys()].sort().map((k) => `${k}\t${publishable.get(k)}`).join('\n'))}`,
+    `overrides=${hashFile(overrides.file)}`,
+    ...mdxSources.map((s) => `mdx:${s.vocabPath}=${sha256(s.source)}`),
+  ].join('\n');
+  const version = sha256(versionInput).slice(0, 32);
+
+  // ---- 検査 -----------------------------------------------------------------
+  const problems = [];
+  const seenIds = new Set();
+  for (const card of allCards) {
+    if (seenIds.has(card.card_id)) problems.push(`card_id が重複している: ${card.card_id}`);
+    seenIds.add(card.card_id);
+  }
+  const overlap = [...vocabCards.keys()].filter((id) => freqCards.has(id));
+  if (overlap.length > 0) problems.push(`教材と頻度補充で重複: ${overlap.join(', ')}`);
+  if (overrideUnused.size > 0) {
+    problems.push(`overrides.tsv に、教材に無い見出しがある: ${[...overrideUnused].join(', ')}`);
+  }
+  if (problems.length > 0) {
+    for (const p of problems) log(`  ✗ ${p}`);
+    throw new Error('カードの検査に失敗した');
+  }
+
+  // ---- 出力 -----------------------------------------------------------------
+  const payload = serializeCards({
+    version,
+    cards: allCards,
+    // kb_version はここにも入れない（上と同じ理由。cards.json が再現しなくなる）
+    sources: { calima: meta.calima_version, generator: GENERATOR_VERSION },
+  });
+  // 禁止キーが混ざっていないかを、直列化した実物で確かめる（Q1 完了条件）
+  for (const card of payload.cards) {
+    for (const key of FORBIDDEN_CARD_KEYS) {
+      if (key in card) throw new Error(`cards.json に ${key} が入っている: ${card.card_id}`);
+    }
+  }
+
+  const roots = buildRoots(allCards);
+  const rootsPayload = serializeRoots({ version, roots });
+
+  const stats = {
+    version,
+    generatedAt: GENERATED_AT,
+    meta,
+    files: files.length,
+    items: items.length,
+    entries: entries.length,
+    surfaces: surfaces.length,
+    multiword,
+    unresolved,
+    vocabCards: vocabCards.size,
+    lexVocabCards: [...vocabCards.values()].filter((c) => c.lemma_id).length,
+    ownIdCards: [...vocabCards.values()].filter((c) => !c.lemma_id).length,
+    freqCards: freqCards.size,
+    totalCards: allCards.length,
+    rootNull: allCards.filter((c) => !c.root_id).length,
+    bareCollisions: findBareCollisions(allCards),
+    diacCollisions: findDiacCollisions(allCards),
+    homographPicks,
+    overrideApplied,
+    fulfillment: fulfillment(
+      glossRows,
+      new Set(allCards.filter((c) => c.lemma_id).map((c) => c.lemma_id)),
+      freqOf,
+    ),
+    ownGlossed: [...vocabCards.values()].filter((c) => !c.lemma_id && c.gloss_ja).length,
+    roots: roots.length,
+    frequencyConfig: FREQUENCY,
+  };
+
+  if (DRY_RUN) {
+    log('--dry-run: 書き込まない');
+    process.stdout.write(toJson({ version, stats: { ...stats, meta: undefined } }));
+    return;
+  }
+
+  // 検証用の中間ファイル。教材の表層形が calima のレンマ識別子に張られているので
+  // このリポジトリには置かず、.cache（.gitignore 済み）に置く
+  fs.mkdirSync(PATHS.cache, { recursive: true });
+  fs.writeFileSync(
+    path.join(PATHS.cache, 'surface-to-card.json'),
+    toJson(Object.fromEntries([...surfaceToCard.keys()].sort().map((s) => [s, surfaceToCard.get(s)]))),
+  );
+
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  fs.writeFileSync(path.join(OUT_DIR, 'cards.json'), toJson(payload));
+  fs.writeFileSync(path.join(OUT_DIR, 'roots.json'), toJson(rootsPayload));
+  fs.writeFileSync(path.join(OUT_DIR, 'REPORT.md'), renderReport(stats, lexicon));
+  log(`書き出し: ${OUT_DIR}/cards.json（${allCards.length} 枚, version ${version}）`);
+  log(`          ${OUT_DIR}/roots.json（${roots.length} 語根）`);
+  log(`          ${OUT_DIR}/REPORT.md`);
+}
+
+main().catch((err) => {
+  process.stderr.write(`\n${err.message}\n`);
+  process.exit(1);
+});
