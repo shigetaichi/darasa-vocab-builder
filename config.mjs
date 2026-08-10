@@ -1,24 +1,30 @@
-// scripts/build-vocab/config.mjs
+// config.mjs
 //
-// 段階4 Q1 — カードデータ生成器の設定。
+// カードデータ生成器の設定。
 //
-// ⚠️ 台帳（lexicon.tsv / lemma-freq.tsv）は `darasa-morph` に置いたまま隣から読む。
-//    このリポジトリにコピーもコミットもしない（VOCAB-DATA.md §0 / §1.1）。
+// ⚠️ 入力は**どれもこのリポジトリの外**にある。台帳も訳語も教材語彙も、
+//    コピーもコミットもしない（VOCAB-DATA.md §0 / §1.1）。
+//    `~/projects/` の下に兄弟として並べる前提である（README.md）。
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-/** arabic リポジトリのルート */
-export const REPO_ROOT = path.resolve(here, '../..');
+/** darasa-vocab-builder のルート（このファイルの置き場と同じ） */
+export const REPO_ROOT = here;
 
-/** 隣のリポジトリ群（~/projects/ 直下に並んでいる前提。VOCAB-DATA.md §0） */
+/** 隣のリポジトリ群 */
 const SIBLINGS = path.resolve(REPO_ROOT, '..');
 
 export const PATHS = {
-  /** 教材語彙の入力。ここ以外の MDX は見ない（PHASE4-PLAN.md §1.4） */
-  vocabDocs: path.join(REPO_ROOT, 'docs/vocabulary'),
+  /**
+   * 教材語彙。`arabic` が書き出して `darasa-vocab-cards` にコミットする。
+   * MDX（private）は読まない。書式は vocab-source.mjs の DIRECTIVES を見ること
+   */
+  vocabSource: path.join(SIBLINGS, 'darasa-vocab-cards/vocab-source.tsv'),
+  /** 人が決めた同音語の割り当て。**入力**なので出力先ではなくここから読む */
+  overrides: path.join(SIBLINGS, 'darasa-vocab-cards/overrides.tsv'),
 
   /** 語彙の正本。lemma_id → diac / bare / key / root_id / pos */
   lexicon: path.join(SIBLINGS, 'darasa-morph/lexicon.tsv'),
@@ -33,7 +39,7 @@ export const PATHS = {
   /** 生成物の置き場（GPL v2 の別リポジトリ。PHASE4-PLAN.md §4.13） */
   cardsRepo: path.join(SIBLINGS, 'darasa-vocab-cards'),
 
-  /** 中間ファイル。gloss_en を含むので .gitignore 対象（Q1 完了条件） */
+  /** 中間ファイル。gloss_en を含むので .gitignore 対象 */
   cache: path.join(here, '.cache'),
 };
 
@@ -68,5 +74,8 @@ export const FREQUENCY = {
  * 出力の作り方を変えたら上げる。`version`（入力ハッシュ）に混ぜてある。
  *
  * ⚠️ ここを上げても `card_id` は変わってはいけない（PHASE4-PLAN.md §4.13）。
+ * ⚠️ **リポジトリを分けたことでは上げない。** 生成の入力も規則も変わっておらず、
+ *    上げると `cards.json` の version が動いて移行の検査（MIGRATION-REPOS.md M2）が
+ *    骨抜きになる。
  */
 export const GENERATOR_VERSION = '1';

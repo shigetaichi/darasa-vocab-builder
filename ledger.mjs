@@ -1,4 +1,4 @@
-// scripts/build-vocab/ledger.mjs
+// ledger.mjs
 //
 // `darasa-morph` の台帳を読む（VOCAB-DATA.md §2）。
 // いずれもヘッダ行なし・コメント行なし・LF・UTF-8。

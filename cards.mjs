@@ -1,4 +1,4 @@
-// scripts/build-vocab/cards.mjs
+// cards.mjs
 //
 // カード集合の組み立て。**副作用を持たない**（ファイルも書かない・API も叩かない）。
 // テストから同じ入力を渡して同じ出力が出ることを確かめられるようにしてある。
@@ -6,7 +6,7 @@
 // ⚠️ card_id はレビューログの永続的な結合キーである（CLAUDE.md A-1）。
 //    知識ベースを再生成しても変わってはいけない。変わると全ユーザーの進捗が消える。
 
-import { stripDiacritics } from './clean.mjs';
+import { stripDiacritics } from './diacritics.mjs';
 
 /**
  * `vocab:` の card_id に使う短いパス。
@@ -62,7 +62,7 @@ function mergeTranslations(values) {
 /**
  * 教材語彙のカードを組む。
  *
- * @param {object[]} entries  clean.mjs の出力（MDX 順）
+ * @param {object[]} entries  vocab-source.mjs の出力（教材 MDX の出現順）
  * @param {Map<string, {lemma_id: string}>} lemmaOf  surface → 解決したレンマ（無ければ未登録）
  * @param {{byId: Map}} lexicon
  */
@@ -124,7 +124,7 @@ export function buildVocabCards(entries, lemmaOf, lexicon) {
           card_id: cardId,
           lemma_id: null,
           surface_diac: entry.surface,
-          // 母音を落とすだけ。字の異形は触らない（clean.mjs のコメント参照）
+          // 母音を落とすだけ。字の異形は触らない（diacritics.mjs のコメント参照）
           surface_bare: stripDiacritics(entry.surface),
           // 解析器が返した正規化キーが無いので null。衝突検出の対象外になる
           key: null,

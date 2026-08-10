@@ -1,4 +1,4 @@
-// scripts/build-vocab/analyze.mjs
+// analyze.mjs
 //
 // 教材語彙を /v1/analyze に通してレンマIDを付ける（PHASE4-PLAN.md §4.1）。
 //

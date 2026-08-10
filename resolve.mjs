@@ -1,4 +1,4 @@
-// scripts/build-vocab/resolve.mjs
+// resolve.mjs
 //
 // 解析候補から「この教材語が指しているレンマ」を1つ選ぶ。
 //
@@ -6,7 +6,7 @@
 //    同点を最後まで残さないこと。残すと候補の並び順（＝解析器の内部順）に依存し、
 //    再生成でカードの結合先が変わって全ユーザーの進捗が消える。
 
-import { stripDiacritics } from './clean.mjs';
+import { stripDiacritics } from './diacritics.mjs';
 
 /**
  * 選択の階層。上から順に見て、最初に差が付いたところで決まる。

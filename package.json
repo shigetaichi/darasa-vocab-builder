@@ -1,0 +1,11 @@
+{
+  "name": "darasa-vocab-builder",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs",
+    "verify": "node verify.mjs",
+    "test": "node --test test/"
+  }
+}

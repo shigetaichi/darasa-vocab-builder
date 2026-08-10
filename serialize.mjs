@@ -1,4 +1,4 @@
-// scripts/build-vocab/serialize.mjs
+// serialize.mjs
 //
 // 出力の直列化。**2回生成してバイト単位で一致すること**が Q1 の完了条件である。
 //

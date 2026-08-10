@@ -1,4 +1,4 @@
-// scripts/build-vocab/report.mjs
+// report.mjs
 //
 // 生成レポート。**GPL v2 の側（darasa-vocab-cards）に置く。**
 // レンマ識別子を列挙するので、arabic リポジトリには出さない（PHASE4-PLAN.md §4.13）。
@@ -22,8 +22,8 @@ export function renderReport(s, lexicon) {
   out.push('⚠️ 生成時刻を書いていない。書くと入力が何も変わっていなくても毎回差分が出て、');
   out.push('`make vocab` が意味のないコミットを積む。いつ生成したかは git の履歴が持っている。');
   out.push('');
-  out.push('このファイルは `scripts/build-vocab/build.mjs`（arabic リポジトリ、MIT）が自動生成する。');
-  out.push('手で書き換えない。');
+  out.push('このファイルは `darasa-vocab-builder`（生成器。MIT）が自動生成する。手で書き換えない。');
+  out.push('生成器は MIT、生成物（このリポジトリ）は GPL v2 である。');
   out.push('');
 
   out.push('## 1. カード');
@@ -51,14 +51,15 @@ export function renderReport(s, lexicon) {
   out.push(table([
     ['項目', '値'],
     ['---', '---:'],
-    ['MDX ファイル（`docs/vocabulary/`）', s.files],
-    ['`<Flashcards>` / `<WordMatch>` の項目', s.items],
+    ['教材ファイル（`vocab-source.tsv` の `#mdx` 行）', s.files],
+    ['`<Flashcards>` / `<WordMatch>` の項目', s.items ?? '?'],
     ['括弧・スラッシュを処理した見出し', s.entries],
     ['ユニークな見出し', s.surfaces],
     ['うち複数語（解析対象外）', s.multiword.length],
     ['解析してもレンマIDが付かなかった語', s.unresolved.length],
   ]));
   out.push('');
+  out.push('生成器は教材 MDX を読まない。`vocab-source.tsv`（教材側が書き出した生成物）だけを読む。');
   out.push('**元の MDX は読むだけで、一切書き換えていない**（CLAUDE.md A-5）。');
   out.push('`QuestionId.ts` が問題文の内容ハッシュで ID を作っているため、');
   out.push('編集すると過去の回答が失効し `WordMatch` の出題が壊れる。');

@@ -1,20 +1,21 @@
 #!/usr/bin/env node
-// scripts/build-vocab/build.mjs
+// build.mjs
 //
 // 段階4 Q1 — cards.json / roots.json を生成し、darasa-vocab-cards に置く。
 //
-//   node scripts/build-vocab/build.mjs [--dry-run] [--out <dir>] [--refresh]
+//   node build.mjs [--dry-run] [--out <dir>] [--refresh]
 //
-// ⚠️ 生成物は **GPL v2 の別リポジトリ**へ書く（PHASE4-PLAN.md §4.13）。
-//    このリポジトリに cards.json をコミットしない。npm run build は読まない。
+// ⚠️ 生成物は **GPL v2 のリポジトリ**へ書く（PHASE4-PLAN.md §4.13）。
+//    生成器（このリポジトリ）は MIT、生成物は GPL v2 である。
+// ⚠️ 教材 MDX は読まない。`darasa-vocab-cards/vocab-source.tsv` を読む
+//    （MIGRATION-REPOS.md M1）。
 
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
 import { PATHS, FREQUENCY, GENERATOR_VERSION, MORPH_API_BASE } from './config.mjs';
-import { extractAll } from './extract.mjs';
-import { cleanItem } from './clean.mjs';
+import { readVocabSource } from './vocab-source.mjs';
 import { analyzeSurfaces, requireApi } from './analyze.mjs';
 import { resolveLemma } from './resolve.mjs';
 import { readLexicon, readFrequencyOrder } from './ledger.mjs';
@@ -73,8 +74,7 @@ function hashFile(file) {
  * ⚠️ この表は生成物と同じ GPL v2 のリポジトリに置く。
  *    calima のレンマ識別子を arabic 側に持ち込まないためである（§4.13）。
  */
-function readOverrides(dir) {
-  const file = path.join(dir, 'overrides.tsv');
+function readOverrides(file) {
   const out = new Map();
   let text;
   try {
@@ -101,12 +101,14 @@ async function main() {
   const rankOf = new Map(freqOrder.map((f) => [f.lemma_id, f.rank]));
   // freq はビルド時にしか使わない。cards.json にも UI にも出さない（§4.14）
   const freqOf = new Map(freqOrder.map((f) => [f.lemma_id, f.freq]));
-  // overrides.tsv は**入力**なので、出力先ではなく常に本来のリポジトリから読む
-  const overrides = readOverrides(PATHS.cardsRepo);
+  // overrides.tsv は**入力**なので、出力先（--out）ではなく常に本来の場所から読む
+  const overrides = readOverrides(PATHS.overrides);
 
-  const { items, sources: mdxSources, files } = extractAll(PATHS.vocabDocs);
-  const entries = items.flatMap(cleanItem);
-  log(`教材: ${files.length} ファイル / ${items.length} 項目 → ${entries.length} 見出し`);
+  // 教材語彙は TSV から読む。括弧・スラッシュの分離は arabic 側で済んでいる。
+  // mdxSources は MDX 本文のハッシュだけを持つ（本文は private 側に残る）。
+  // **version の材料はこれで変わらない**（下の versionInput を見ること）
+  const { entries, sources: mdxSources, files, itemCount } = readVocabSource(PATHS.vocabSource);
+  log(`教材: ${files} ファイル / ${itemCount ?? '?'} 項目 → ${entries.length} 見出し`);
 
   // ---- 解析 -----------------------------------------------------------------
   const surfaces = [...new Set(entries.map((e) => e.surface))].sort();
@@ -206,7 +208,11 @@ async function main() {
     `lemma-freq=${hashFile(PATHS.lemmaFreq)}`,
     `gloss=${sha256([...publishable.keys()].sort().map((k) => `${k}\t${publishable.get(k)}`).join('\n'))}`,
     `overrides=${hashFile(overrides.file)}`,
-    ...mdxSources.map((s) => `mdx:${s.vocabPath}=${sha256(s.source)}`),
+    // ⚠️ **この行の形を変えない。** 変えると version が動く。
+    //    MDX 本文は private 側に残ったので、arabic が書き出した sha256 を使う。
+    //    `sha256(s.source)` と同じ値であり、生成される文字列は1バイトも変わらない
+    //    （MIGRATION-REPOS.md M2 の「version 完全一致」）
+    ...mdxSources.map((s) => `mdx:${s.vocabPath}=${s.hash}`),
   ].join('\n');
   const version = sha256(versionInput).slice(0, 32);
 
@@ -248,8 +254,8 @@ async function main() {
     version,
     generatedAt: GENERATED_AT,
     meta,
-    files: files.length,
-    items: items.length,
+    files,
+    items: itemCount,
     entries: entries.length,
     surfaces: surfaces.length,
     multiword,

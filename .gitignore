@@ -1,0 +1,15 @@
+# 生成物は **GPL v2 のリポジトリ** darasa-vocab-cards に置く（PHASE4-PLAN.md §4.13）。
+# 生成器（このリポジトリ）は MIT である。同じリポジトリに混ぜないことを
+# .gitignore でも担保する。--out で誤ってここへ書いても入らない。
+cards.json
+roots.json
+REPORT.md
+
+# 中間ファイル。calima の gloss_en（訳語の下訳の材料）を含む。
+# gloss_en は cards.json にも中間ファイルのコミットにも残さない（§4.2）。
+/.cache/
+
+# 依存は無いが、npm ci が作る場所は除く
+/node_modules
+
+.DS_Store

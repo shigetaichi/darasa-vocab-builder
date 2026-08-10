@@ -1,12 +1,17 @@
 #!/usr/bin/env node
-// scripts/build-vocab/verify.mjs
+// verify.mjs
 //
 // 段階4 Q1 の完了条件を、生成物の実物に対して検査する。
 //
-//   node scripts/build-vocab/verify.mjs
+//   node verify.mjs
 //
-// 単体テスト（`node --test scripts/build-vocab/test/`）が部品を見るのに対し、
+// 単体テスト（`node --test test/`）が部品を見るのに対し、
 // こちらは **出来上がった cards.json とリポジトリの状態**を見る。
+//
+// ⚠️ サイト側の検査（`npm run build` が cards.json を読まないこと・
+//    `docs/` に差分が出ないこと）は **`arabic` に残っている。**
+//    ここからは見えない（教材 MDX も Docusaurus のソースも別リポジトリ）。
+//    移した先は `arabic` の語彙書き出し側である（MIGRATION-REPOS.md M2）。
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,8 +19,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { PATHS, REPO_ROOT, FREQUENCY } from './config.mjs';
-import { extractAll } from './extract.mjs';
-import { cleanItem } from './clean.mjs';
+import { readVocabSource } from './vocab-source.mjs';
 import { FORBIDDEN_CARD_KEYS } from './serialize.mjs';
 
 let failures = 0;
@@ -40,7 +44,7 @@ function git(args, cwd = REPO_ROOT) {
 }
 
 function build(outDir, env = {}) {
-  execFileSync(process.execPath, [path.join(REPO_ROOT, 'scripts/build-vocab/build.mjs'), '--out', outDir, '--no-gloss'], {
+  execFileSync(process.execPath, [path.join(REPO_ROOT, 'build.mjs'), '--out', outDir, '--no-gloss'], {
     cwd: REPO_ROOT,
     env: { ...process.env, ...env },
     stdio: 'pipe',
@@ -109,42 +113,37 @@ check('教材語彙と頻度補充の間に重複カードが1件もない', () 
 // B. 教材語彙の網羅（PHASE4-PLAN.md §1.4 / §4.1）
 // ---------------------------------------------------------------------------
 
-check('教材語彙 358 語すべてにカードが存在する', () => {
-  const { items } = extractAll(PATHS.vocabDocs);
-  const raw = new Set(items.map((i) => i.arabic));
-  assert(raw.size === 358, `教材語彙が ${raw.size} 語になっている（358 のはず）`);
+// ⚠️ ここは **`vocab-source.tsv` の見出し**を見る。
+//    教材 MDX の生の項目（358 語）は private 側にしか無いので、
+//    「358 語ある」「重複が 153 語ある」は**書き出す側の検査**である
+//    （MIGRATION-REPOS.md M2。`#items` 行だけがこちらに渡ってくる）。
 
-  // 括弧・スラッシュを処理したあとの見出しが、すべてどれかのカードに載っていること
-  const entries = items.flatMap(cleanItem);
+check('教材語彙のすべての見出しにカードが存在する', () => {
+  const { entries, itemCount } = readVocabSource(PATHS.vocabSource);
+  assert(entries.length > 0, 'vocab-source.tsv に見出しが1件も無い');
+
   const covered = new Set();
   for (const card of cards.cards) {
     if (card.source === 'vocab') covered.add(card.card_id);
   }
   assert(covered.size > 0, '教材由来のカードが1枚も無い');
 
-  // 教材の 358 語が、1語ももれなくカードに辿り着けること。
-  // 括弧を外しスラッシュで割った見出しの**すべて**が対象である。
+  // 見出しが1つももれなくカードに辿り着けること
   const map = JSON.parse(fs.readFileSync(path.join(PATHS.cache, 'surface-to-card.json'), 'utf8'));
-  const byRaw = new Map();
-  for (const item of items) {
-    const targets = cleanItem(item).map((e) => map[e.surface]);
-    if (!byRaw.has(item.arabic)) byRaw.set(item.arabic, new Set());
-    for (const t of targets) byRaw.get(item.arabic).add(t);
-  }
-  const missing = [...byRaw.entries()].filter(([, ids]) => ids.size === 0 || [...ids].some((id) => !id || !byId.has(id)));
-  assert(missing.length === 0, `カードが無い語: ${missing.slice(0, 5).map(([w]) => w).join(', ')}`);
-  assert(byRaw.size === 358, `カードに辿り着いた語が ${byRaw.size} 語`);
-  return `${raw.size} 語すべてが ${covered.size} 枚のカードに対応（見出し ${entries.length} 件を経由）`;
+  const missing = entries.filter((e) => !map[e.surface] || !byId.has(map[e.surface]));
+  assert(
+    missing.length === 0,
+    `カードが無い見出し: ${missing.slice(0, 5).map((e) => e.surface).join(', ')}`,
+  );
+  const unique = new Set(entries.map((e) => e.surface));
+  return (
+    `見出し ${entries.length} 件（${unique.size} 種）が ${covered.size} 枚のカードに対応` +
+    `（教材の項目 ${itemCount ?? '?'} 件）`
+  );
 });
 
-check('153 件の重複が lemma_id で統合されている', () => {
-  const { items } = extractAll(PATHS.vocabDocs);
-  const seen = new Map();
-  for (const i of items) seen.set(i.arabic, (seen.get(i.arabic) ?? 0) + 1);
-  // PHASE4-PLAN.md §1.4 の「重複して出る語 153」は**語の数**である
-  // （延べの重複回数は 534 − 358 = 176。大半は同じ課の Flashcards と WordMatch の重なり）
-  const duplicated = [...seen.entries()].filter(([, n]) => n > 1);
-  assert(duplicated.length === 153, `重複して出る語が ${duplicated.length} 語（153 のはず）`);
+check('同じ見出しが複数のカードに割れていない（重複が統合されている）', () => {
+  const { entries } = readVocabSource(PATHS.vocabSource);
 
   // 統合の実体は「同じ見出しが必ず同じ card_id に落ちる」こと。
   //
@@ -153,7 +152,6 @@ check('153 件の重複が lemma_id で統合されている', () => {
   //    calima では見出し形まで同じになる（VOCAB-DATA.md §4.2 の 6,123 件）。
   //    2枚あるのが正しい。
   const map = JSON.parse(fs.readFileSync(path.join(PATHS.cache, 'surface-to-card.json'), 'utf8'));
-  const entries = items.flatMap(cleanItem);
   const perSurface = new Map();
   for (const e of entries) {
     const cardId = map[e.surface];
@@ -167,13 +165,20 @@ check('153 件の重複が lemma_id で統合されている', () => {
 
   const surfaces = perSurface.size;
   const targets = new Set(Object.values(map)).size;
-  return `重複 ${duplicated.length} 語を統合。見出し ${surfaces} 種 → カード ${targets} 枚（${surfaces - targets} 種が合流）`;
+  assert(surfaces >= targets, '見出しよりカードが多い（合流の計算が壊れている）');
+  return `見出し ${surfaces} 種 → カード ${targets} 枚（${surfaces - targets} 種が合流）`;
 });
 
-check('元の MDX が変更されていない', () => {
-  const diff = git(['status', '--porcelain', '--', 'docs']).trim();
-  assert(diff === '', `docs/ に差分がある:\n${diff}`);
-  return 'docs/ に差分なし';
+check('入力（vocab-source.tsv / overrides.tsv）を書き換えていない', () => {
+  // 生成器は cards.json / roots.json / REPORT.md しか書かない。
+  // ⚠️ overrides.tsv を触ると card_id の対応が変わり、学習履歴が別のカードに移る
+  //    （MIGRATION-REPOS.md §3 のリスク表）。
+  const diff = git(
+    ['status', '--porcelain', '--', 'vocab-source.tsv', 'overrides.tsv'],
+    PATHS.cardsRepo,
+  ).trim();
+  assert(diff === '', `入力に差分がある:\n${diff}`);
+  return '差分なし';
 });
 
 // ---------------------------------------------------------------------------
@@ -229,14 +234,15 @@ check('root_id が null のカードの割合が 60.5% と整合する', () => {
 // D. 配布物の分離（PHASE4-PLAN.md §4.13）
 // ---------------------------------------------------------------------------
 
-check('arabic リポジトリに cards.json がコミットされていない', () => {
+check('生成器のリポジトリに cards.json がコミットされていない', () => {
+  // 生成器は MIT、生成物は GPL v2。**同じリポジトリに置かない**のが分けた理由である
   const tracked = git(['ls-files']).split('\n').filter((f) => /cards\.json$|roots\.json$/.test(f));
   assert(tracked.length === 0, `追跡されている: ${tracked.join(', ')}`);
   return '追跡なし';
 });
 
 check('cards.json / roots.json / 中間ファイルが .gitignore されている', () => {
-  const targets = ['cards.json', 'roots.json', 'scripts/build-vocab/.cache/analyze.json'];
+  const targets = ['cards.json', 'roots.json', '.cache/analyze.json'];
   for (const target of targets) {
     // --no-index を付ける。付けないと「追跡済みだから無視されていない」と答えて
     // 規則そのものが壊れていても気づけない（darasa-morph の Makefile と同じ理由）
@@ -259,38 +265,22 @@ check('gloss_en を含む中間ファイルが .gitignore されている', () =
   return `${rel}（gloss_en を含む）が無視対象`;
 });
 
-check('npm run build が cards.json を読まない', () => {
-  // ⚠️ 素朴に文字列 "cards.json" を探すと、**コメントで言及しているだけ**の箇所が
-  //    引っかかる（Q2 以降の src/vocab は cards.json の形をコメントで説明している）。
-  //    見たいのは「ビルドが実際に読むか」なので、コメントを落としてから、
-  //    取得・読み込みの形をしているものだけを探す。
-  const sources = git(['ls-files', '--', 'src', 'docusaurus.config.ts', 'sidebars.ts'])
+check('教材（private 側）を読んでいない', () => {
+  // 生成器が読むのは兄弟リポジトリの4つの入力だけである。
+  // 教材 MDX を読み始めると、公開4リポジトリだけでは再現できなくなる
+  // （MIGRATION-REPOS.md §2 の受け入れテスト）。
+  const sources = git(['ls-files'])
     .split('\n')
-    .filter((f) => /\.(ts|tsx|js|jsx|mjs|json)$/.test(f));
-
+    .filter((f) => /\.mjs$/.test(f));
   const hits = [];
   for (const file of sources) {
     const text = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
+    // コメントでの言及（このファイル自身が説明のために書いている）は除く
     const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-    // import / require / fetch / <script src> のいずれかで cards.json を指していないか
-    if (/(?:import|require|fetch|from|src\s*=)[^\n;]*cards\.json/.test(code)) hits.push(file);
+    if (/docs\/vocabulary|\.mdx/.test(code)) hits.push(file);
   }
-  assert(hits.length === 0, `サイトのソースが読み込んでいる: ${hits.join(', ')}`);
-
-  const buildDir = path.join(REPO_ROOT, 'build');
-  if (fs.existsSync(buildDir)) {
-    const stray = [];
-    const walk = (dir) => {
-      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, e.name);
-        if (e.isDirectory()) walk(full);
-        else if (e.name === 'cards.json' || e.name === 'roots.json') stray.push(full);
-      }
-    };
-    walk(buildDir);
-    assert(stray.length === 0, `ビルド出力に混ざっている: ${stray.join(', ')}`);
-  }
-  return 'サイトのソースにもビルド出力にも無し';
+  assert(hits.length === 0, `教材を参照している: ${hits.join(', ')}`);
+  return `${sources.length} ファイルすべてに教材への参照なし`;
 });
 
 check('darasa-vocab-cards に LICENSE / NOTICE / README がある', () => {
@@ -305,9 +295,14 @@ check('darasa-vocab-cards に LICENSE / NOTICE / README がある', () => {
   }
 
   const readme = fs.readFileSync(path.join(PATHS.cardsRepo, 'README.md'), 'utf8');
-  for (const step of ['make fetch-db', 'make handoff', 'make vocab']) {
+  for (const step of ['make fetch-db', 'make handoff']) {
     assert(readme.includes(step), `README に生成手順 ${step} が無い`);
   }
+  // 生成の呼び出し口。M3 で `make vocab`（arabic）→ `make build`（builder）に変わる
+  assert(
+    readme.includes('make vocab') || readme.includes('make build'),
+    'README に生成の呼び出し（make vocab / make build）が無い',
+  );
   return `LICENSE ${license.split('\n').length} 行 / NOTICE / README`;
 });
 
@@ -319,10 +314,11 @@ check('CAMeL 頻度リストを NOTICE に書いていない（派生元に含�
   return '明記あり';
 });
 
-check('台帳をこのリポジトリにコピーしていない', () => {
+check('入力をこのリポジトリにコピーしていない', () => {
+  // 台帳・訳語・教材語彙はすべて隣から読む。コピーもコミットもしない
   const tracked = git(['ls-files']).split('\n');
   const copied = tracked.filter((f) =>
-    /(^|\/)(lexicon|lemma-freq|lexicon-collisions|gloss-worklist)\.tsv$/.test(f),
+    /(^|\/)(lexicon|lemma-freq|lexicon-collisions|gloss-worklist|vocab-source|overrides|lemma)\.tsv$/.test(f),
   );
   assert(copied.length === 0, `台帳が入っている: ${copied.join(', ')}`);
   return 'なし';

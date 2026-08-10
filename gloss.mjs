@@ -1,4 +1,4 @@
-// scripts/build-vocab/gloss.mjs
+// gloss.mjs
 //
 // 訳語オーバーレイ `darasa-gloss-ja/ja/lemma.tsv` の読み書き（PHASE4-PLAN.md §4.2）。
 //
