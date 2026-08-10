@@ -1,7 +1,11 @@
 // report.mjs
 //
 // 生成レポート。**GPL v2 の側（darasa-vocab-cards）に置く。**
-// レンマ識別子を列挙するので、arabic リポジトリには出さない（PHASE4-PLAN.md §4.13）。
+// レンマ識別子を列挙するので、生成物と同じ GPL v2 のリポジトリにだけ置く。
+//
+// ⚠️ **これは公開されるファイルである。** 非公開の資料名や、サイト内部の
+//    実装名（コンポーネント名・ファイル名）を書かない。数字と、その数字を
+//    読むのに必要な説明だけを書く。
 
 const pct = (x) => `${(x * 100).toFixed(1)}%`;
 
@@ -20,7 +24,7 @@ export function renderReport(s, lexicon) {
   out.push(`calima: ${s.meta.calima_version}`);
   out.push('');
   out.push('⚠️ 生成時刻を書いていない。書くと入力が何も変わっていなくても毎回差分が出て、');
-  out.push('`make vocab` が意味のないコミットを積む。いつ生成したかは git の履歴が持っている。');
+  out.push('意味のないコミットが積み上がる。いつ生成したかは git の履歴が持っている。');
   out.push('');
   out.push('このファイルは `darasa-vocab-builder`（生成器。MIT）が自動生成する。手で書き換えない。');
   out.push('生成器は MIT、生成物（このリポジトリ）は GPL v2 である。');
@@ -41,7 +45,7 @@ export function renderReport(s, lexicon) {
   out.push(`頻度補充の設定: 上位 ${s.frequencyConfig.scanTop} レンマを走査、品詞 ` +
     `${s.frequencyConfig.pos.join(' / ')}、上限 ${s.frequencyConfig.limit ?? 'なし'}。`);
   out.push('');
-  out.push('⚠️ **`freq` / `freq_rank` は cards.json に入っていない**（PHASE4-PLAN.md §4.14）。');
+  out.push('⚠️ **`freq` / `freq_rank` は cards.json に入っていない。**');
   out.push('頻度は「どの語をどの順で入れるか」を決めるためだけにビルド時に使った。');
   out.push('カードの並び順（教材 → 頻度順）がその情報を担う。');
   out.push('');
@@ -52,17 +56,15 @@ export function renderReport(s, lexicon) {
     ['項目', '値'],
     ['---', '---:'],
     ['教材ファイル（`vocab-source.tsv` の `#mdx` 行）', s.files],
-    ['`<Flashcards>` / `<WordMatch>` の項目', s.items ?? '?'],
+    ['教材の語彙項目', s.items ?? '?'],
     ['括弧・スラッシュを処理した見出し', s.entries],
     ['ユニークな見出し', s.surfaces],
     ['うち複数語（解析対象外）', s.multiword.length],
     ['解析してもレンマIDが付かなかった語', s.unresolved.length],
   ]));
   out.push('');
-  out.push('生成器は教材 MDX を読まない。`vocab-source.tsv`（教材側が書き出した生成物）だけを読む。');
-  out.push('**元の MDX は読むだけで、一切書き換えていない**（CLAUDE.md A-5）。');
-  out.push('`QuestionId.ts` が問題文の内容ハッシュで ID を作っているため、');
-  out.push('編集すると過去の回答が失効し `WordMatch` の出題が壊れる。');
+  out.push('生成器が読むのは `vocab-source.tsv`（教材語彙の見出し一覧）だけである。');
+  out.push('教材そのものは読まない。');
   out.push('');
   if (s.unresolved.length) {
     out.push('### レンマIDが付かなかった語');
@@ -88,7 +90,7 @@ export function renderReport(s, lexicon) {
   out.push('');
   out.push(`\`root_id\` が null のカード: **${s.rootNull} / ${s.totalCards}（${pct(s.rootNull / s.totalCards)}）**`);
   out.push('');
-  out.push('台帳全体では 39.5%（語根が引けるのは 60.5%）。**null は正常系である**（CLAUDE.md B-2）。');
+  out.push('台帳全体では 39.5%（語根が引けるのは 60.5%）。**null は正常系である。**');
   out.push(`語根ごとの索引（roots.json）: ${s.roots} 語根。`);
   out.push('');
 
@@ -98,7 +100,7 @@ export function renderReport(s, lexicon) {
   out.push(`母音を付けても同じ（\`surface_diac\` が同一）組: **${s.diacCollisions.length} 組**`);
   out.push('');
   out.push('前者は §4.6 の例外処理（衝突したカードだけ母音を付けて出す）で解ける。');
-  out.push('後者は**訳語を答え面に出すしか手がない**（VOCAB-DATA.md §4.2）。');
+  out.push('後者は**訳語を答え面に出すしか手がない。**');
   out.push('');
   out.push('### 4.1 母音を付けても区別できない組');
   out.push('');
@@ -151,7 +153,7 @@ export function renderReport(s, lexicon) {
   if (s.homographPicks.length === 0) {
     out.push('なし。');
   } else {
-    out.push('⚠️ **頻度には全寄せの歪みがある**（VOCAB-DATA.md §4.1）。ここは当てにならない。');
+    out.push('⚠️ 頻度は曖昧な語形を最尤レンマに全寄せしている。**ここは当てにならない。**');
     out.push('');
     out.push(table([
       ['見出し', '採用', '対抗馬', '決め手'],
@@ -168,7 +170,7 @@ export function renderReport(s, lexicon) {
 
   out.push('## 6. 訳語の充足率');
   out.push('');
-  out.push('**`manual` と `mt` を別々に出す**（PHASE4-PLAN.md §4.2）。');
+  out.push('**`manual`（人が確認した訳）と `mt`（機械翻訳の下訳）を別々に出す。**');
   out.push('`cards.json` に載るのは `manual` だけである。');
   out.push('`mt` は「下訳が用意できている語」であって「訳語がある語」ではない。');
   out.push('');
