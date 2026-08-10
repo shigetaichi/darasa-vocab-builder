@@ -106,7 +106,11 @@ export async function requireApi() {
   } catch (err) {
     throw new Error(
       `解析 API に繋がらない（${MORPH_API_BASE}）: ${err.message}\n` +
-        `  cd ../darasa-morph && make fetch-db && make serve`,
+        `  1. calima を取得: cd ../darasa-morph && make fetch-db\n` +
+        `  2. API サーバを立てる: cd ../darasa-morph-api && make serve\n` +
+        `\n` +
+        `  ⚠️ API サーバは darasa-morph-api にある（darasa-morph からは外した）。\n` +
+        `     あちらが非公開の間、このリポジトリだけでは cards.json を作れない。`,
     );
   }
 }

@@ -48,11 +48,14 @@ MIT の生成器を通しても由来は消えない。
 
 ### 入手と生成
 
-> ⚠️ **`darasa-morph` と `darasa-gloss-ja` は公開準備中です。**
-> API サーバーを別リポジトリに分ける作業（`darasa-morph`）が終わってから公開します。
-> それまで下の `git clone` の2行は通りません。
-> 生成器そのものと、生成の入力のうち `vocab-source.tsv` / `overrides.tsv`
-> （`darasa-vocab-cards`）は既に公開されています。
+> ### 制限 — 解析 API サーバがまだ公開されていない
+>
+> 生成器は、教材語彙の 380 語にレンマ ID を付けるために解析 API を叩く。
+> その API サーバは `darasa-morph-api` にあり、**現在は非公開である。**
+>
+> つまり今の時点では、**公開されているものだけで `cards.json` を作り直すことはできない。**
+> 台帳（`darasa-morph`）・訳語（`darasa-gloss-ja`）・教材語彙（`darasa-vocab-cards`）・
+> 生成器（ここ）はすべて公開されているので、足りないのは API サーバだけである。
 
 ```sh
 git clone https://github.com/shigetaichi/darasa-morph.git       ../darasa-morph
@@ -63,7 +66,9 @@ git clone https://github.com/shigetaichi/darasa-vocab-cards.git ../darasa-vocab-
 cd ../darasa-morph && make fetch-db && make fetch-freq && make handoff
 
 # 解析 API を立てる（:8080）。生成器は教材語彙の 380 語だけを投げる
-make serve &
+#
+# ⚠️ API サーバは darasa-morph ではなく darasa-morph-api にある（上記「制限」）
+cd ../darasa-morph-api && make serve &
 
 cd ../darasa-vocab-builder
 npm ci

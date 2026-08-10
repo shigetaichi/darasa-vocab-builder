@@ -43,7 +43,10 @@ export const PATHS = {
   cache: path.join(here, '.cache'),
 };
 
-/** 解析 API。ローカルで `make serve` して使う。本番 URL を直書きしない（CLAUDE.md B-5） */
+/**
+ * 解析 API。`darasa-morph-api` の `make serve` で立てる。
+ * 本番 URL を直書きしない（CLAUDE.md B-5）。
+ */
 export const MORPH_API_BASE = process.env.MORPH_API_BASE ?? 'http://localhost:8080';
 
 /** /v1/analyze の入力上限は 256 バイト。送る前に弾く（CLAUDE.md「API の要点」） */
