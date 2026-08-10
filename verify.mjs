@@ -260,16 +260,22 @@ check('gloss_en を含む中間ファイルが .gitignore されている', () =
 });
 
 check('npm run build が cards.json を読まない', () => {
-  // git grep は一致0件のとき終了コード1を返す。ここではそれが成功である
-  let hits = [];
-  try {
-    hits = git(['grep', '-l', '-e', 'cards.json', '--', 'src', 'docusaurus.config.ts', 'sidebars.ts'])
-      .split('\n')
-      .filter(Boolean);
-  } catch (err) {
-    if (err.status !== 1) throw err;
+  // ⚠️ 素朴に文字列 "cards.json" を探すと、**コメントで言及しているだけ**の箇所が
+  //    引っかかる（Q2 以降の src/vocab は cards.json の形をコメントで説明している）。
+  //    見たいのは「ビルドが実際に読むか」なので、コメントを落としてから、
+  //    取得・読み込みの形をしているものだけを探す。
+  const sources = git(['ls-files', '--', 'src', 'docusaurus.config.ts', 'sidebars.ts'])
+    .split('\n')
+    .filter((f) => /\.(ts|tsx|js|jsx|mjs|json)$/.test(f));
+
+  const hits = [];
+  for (const file of sources) {
+    const text = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    // import / require / fetch / <script src> のいずれかで cards.json を指していないか
+    if (/(?:import|require|fetch|from|src\s*=)[^\n;]*cards\.json/.test(code)) hits.push(file);
   }
-  assert(hits.length === 0, `サイトのソースが参照している: ${hits.join(', ')}`);
+  assert(hits.length === 0, `サイトのソースが読み込んでいる: ${hits.join(', ')}`);
 
   const buildDir = path.join(REPO_ROOT, 'build');
   if (fs.existsSync(buildDir)) {
