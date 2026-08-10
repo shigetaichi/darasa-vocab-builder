@@ -265,22 +265,29 @@ check('gloss_en を含む中間ファイルが .gitignore されている', () =
   return `${rel}（gloss_en を含む）が無視対象`;
 });
 
-check('教材（private 側）を読んでいない', () => {
-  // 生成器が読むのは兄弟リポジトリの4つの入力だけである。
-  // 教材 MDX を読み始めると、公開4リポジトリだけでは再現できなくなる
+check('公開リポジトリの外を読まない', () => {
+  // 生成器が読むのは、このリポジトリと**公開されている兄弟3つ**だけである。
+  // private な arabic を読み始めると、公開リポジトリだけでは再現できなくなる
   // （MIGRATION-REPOS.md §2 の受け入れテスト）。
-  const sources = git(['ls-files'])
-    .split('\n')
-    .filter((f) => /\.mjs$/.test(f));
-  const hits = [];
-  for (const file of sources) {
-    const text = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
-    // コメントでの言及（このファイル自身が説明のために書いている）は除く
-    const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-    if (/docs\/vocabulary|\.mdx/.test(code)) hits.push(file);
+  //
+  // ⚠️ ソースを文字列で grep する検査にしないこと。`DIRECTIVES.mdx` のような
+  //    無関係な字面に当たるうえ、検査そのものの行が自分に当たる。
+  //    見るべきは**解決済みのパス**である。
+  const siblings = path.resolve(REPO_ROOT, '..');
+  const allowed = ['darasa-vocab-cards', 'darasa-morph', 'darasa-gloss-ja'].map((r) =>
+    path.join(siblings, r),
+  );
+  const outside = [];
+  for (const [name, target] of Object.entries(PATHS)) {
+    const resolved = path.resolve(target);
+    const ok =
+      resolved === REPO_ROOT ||
+      resolved.startsWith(REPO_ROOT + path.sep) ||
+      allowed.some((dir) => resolved === dir || resolved.startsWith(dir + path.sep));
+    if (!ok) outside.push(`${name} → ${resolved}`);
   }
-  assert(hits.length === 0, `教材を参照している: ${hits.join(', ')}`);
-  return `${sources.length} ファイルすべてに教材への参照なし`;
+  assert(outside.length === 0, `公開リポジトリの外を指している:\n${outside.join('\n')}`);
+  return `${Object.keys(PATHS).length} 個のパスすべてが自分か公開3リポジトリの中`;
 });
 
 check('darasa-vocab-cards に LICENSE / NOTICE / README がある', () => {
