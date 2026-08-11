@@ -39,18 +39,43 @@ export const PATHS = {
   /** 生成物の置き場（GPL v2 の別リポジトリ。PHASE4-PLAN.md §4.13） */
   cardsRepo: path.join(SIBLINGS, 'darasa-vocab-cards'),
 
+  /** 解析器。morphcli を直接呼ぶ（HTTP API は使わない。analyze.mjs 参照） */
+  morphRepo: path.join(SIBLINGS, 'darasa-morph'),
+  /** calima の DB。GPL v2 なのでどのリポジトリにも入っていない（各自 make fetch-db） */
+  calimaDb: path.join(SIBLINGS, 'darasa-morph/data/calima-msa-r13/morphology.db'),
+
   /** 中間ファイル。gloss_en を含むので .gitignore 対象 */
   cache: path.join(here, '.cache'),
 };
 
-/**
- * 解析 API。`darasa-morph-api` の `make serve` で立てる。
- * 本番 URL を直書きしない（CLAUDE.md B-5）。
- */
-export const MORPH_API_BASE = process.env.MORPH_API_BASE ?? 'http://localhost:8080';
+/** Go の実行コマンド。morphcli を `go run` で呼ぶ */
+export const GO = process.env.GO ?? 'go';
 
-/** /v1/analyze の入力上限は 256 バイト。送る前に弾く（CLAUDE.md「API の要点」） */
+/**
+ * 1語あたりの候補数の上限。
+ *
+ * ⚠️ **100 から変えない。** 以前 HTTP API を叩いていたときの上限（MaxLimit）と
+ *    同じ値である。変えると候補集合が変わり、`card_id` の付き方が動きうる。
+ *    教材語彙での実測は最大 48 候補なので、現状この上限には当たらない。
+ */
+export const ANALYZE_LIMIT = 100;
+
+/**
+ * 入力の長さの上限（バイト）。
+ *
+ * ⚠️ これは HTTP API の制限だった。CLI には無いが、**外さない。**
+ *    外すと「以前は解析されなかった語が解析される」ことになり、
+ *    `card_id` の付き方が変わりうる（CLAUDE.md A-1）。
+ */
 export const MAX_WORD_BYTES = 256;
+
+/**
+ * calima のバージョン。`cards.json` の `sources.calima` と `version` の材料になる。
+ *
+ * ⚠️ **この文字列を変えない。** HTTP API の `/v1/meta` が返していた値と同一である
+ *    （あちらもハードコードされた定数だった）。変えると version が動く。
+ */
+export const CALIMA_VERSION = 'calima-msa-r13';
 
 /**
  * 頻度補充の規模。

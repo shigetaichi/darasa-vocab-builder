@@ -14,9 +14,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-import { PATHS, FREQUENCY, GENERATOR_VERSION, MORPH_API_BASE } from './config.mjs';
+import { PATHS, FREQUENCY, GENERATOR_VERSION } from './config.mjs';
 import { readVocabSource } from './vocab-source.mjs';
-import { analyzeSurfaces, requireApi } from './analyze.mjs';
+import { analyzeSurfaces, requireAnalyzer } from './analyze.mjs';
 import { resolveLemma } from './resolve.mjs';
 import { readLexicon, readFrequencyOrder } from './ledger.mjs';
 import {
@@ -92,8 +92,8 @@ function readOverrides(file) {
 }
 
 async function main() {
-  const meta = await requireApi();
-  log(`解析 API: ${MORPH_API_BASE} / kb_version ${meta.kb_version}`);
+  const meta = await requireAnalyzer();
+  log(`解析器: ${meta.analyzer}（morphcli）/ calima ${meta.calima_version}`);
 
   // ---- 入力 -----------------------------------------------------------------
   const lexicon = readLexicon(PATHS.lexicon);
@@ -197,9 +197,9 @@ async function main() {
   // ---- 版（入力のハッシュ）---------------------------------------------------
   // ⚠️ 版が上がっても card_id は変わらない（§4.13）。
   //    版はカードの追加・訳語の更新を意味するのであって、識別子の変更ではない。
-  // ⚠️ `kb_version` を混ぜない。あれは**動いているサーバの状態**であって入力ではない。
-  //    訳語を1行足すと（cards.json と無関係に）変わるうえ、サーバを再起動するまで
-  //    古い値が返る。ファイルのハッシュだけで版を決める。
+  // ⚠️ 解析器の状態（かつての `kb_version`）を混ぜない。あれは訳語を1行足すだけで
+  //    （cards.json と無関係に）変わる。入力のファイルのハッシュだけで版を決める。
+  //    HTTP API から morphcli に切り替えても、この材料は1つも変わっていない。
   const versionInput = [
     `generator=${GENERATOR_VERSION}`,
     `calima=${meta.calima_version}`,

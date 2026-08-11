@@ -48,14 +48,9 @@ MIT の生成器を通しても由来は消えない。
 
 ### 入手と生成
 
-> ### 制限 — 解析 API サーバがまだ公開されていない
->
-> 生成器は、教材語彙の 380 語にレンマ ID を付けるために解析 API を叩く。
-> その API サーバは `darasa-morph-api` にあり、**現在は非公開である。**
->
-> つまり今の時点では、**公開されているものだけで `cards.json` を作り直すことはできない。**
-> 台帳（`darasa-morph`）・訳語（`darasa-gloss-ja`）・教材語彙（`darasa-vocab-cards`）・
-> 生成器（ここ）はすべて公開されているので、足りないのは API サーバだけである。
+> **サーバは要らない。** レンマ ID の付与は `darasa-morph` の `morphcli` を
+> 直接呼んで行う（`go run`）。HTTP API を立てる必要はなく、レート制限も無い。
+> 必要なのは **Go 1.24 以降**と、`darasa-morph` に置いた calima の DB だけである。
 
 ```sh
 git clone https://github.com/shigetaichi/darasa-morph.git       ../darasa-morph
@@ -65,11 +60,6 @@ git clone https://github.com/shigetaichi/darasa-vocab-cards.git ../darasa-vocab-
 # 台帳を作る（calima の取得を含む。GPL v2 の DB は配布されていない）
 cd ../darasa-morph && make fetch-db && make fetch-freq && make handoff
 
-# 解析 API を立てる（:8080）。生成器は教材語彙の 380 語だけを投げる
-#
-# ⚠️ API サーバは darasa-morph ではなく darasa-morph-api にある（上記「制限」）
-cd ../darasa-morph-api && make serve &
-
 cd ../darasa-vocab-builder
 npm ci
 make build      # → ../darasa-vocab-cards/cards.json
@@ -77,7 +67,7 @@ make verify     # 生成物を検査する
 ```
 
 `vocab-source.tsv` は `darasa-vocab-cards` に**コミット済み**なので、
-公開リポジトリだけで再現できる。教材 MDX（private）は要らない。
+公開リポジトリだけで再現できる。教材 MDX（private）も API サーバも要らない。
 
 ---
 
@@ -140,7 +130,7 @@ lemma_id が付いた → lex:مَكْتَبَة_1
 | `config.mjs` | パスと頻度補充の規模。**規模は人が決める数字** |
 | `vocab-source.mjs` | `vocab-source.tsv` を読む。書式の契約はここに書いてある |
 | `diacritics.mjs` | 母音記号の除去。字の異形は触らない |
-| `analyze.mjs` | `/v1/analyze` を叩いてキャッシュする。**選択はしない** |
+| `analyze.mjs` | `morphcli analyze --schema` を呼んでキャッシュする。**選択はしない** |
 | `resolve.mjs` | 候補から1つ選ぶ規則。**決定的でなければならない** |
 | `ledger.mjs` | `../darasa-morph` の台帳を読む。コピーしない |
 | `gloss.mjs` | 訳語オーバーレイの読み書きとバリデータ |
@@ -152,6 +142,7 @@ lemma_id が付いた → lex:مَكْتَبَة_1
 | `test/` | 部品の単体テスト（`node --test`） |
 
 依存パッケージは無い（Node.js 20 以降の標準ライブラリだけ）。
+レンマ ID の付与に `darasa-morph` の `morphcli` を使うので、**Go 1.24 以降**が要る。
 `.cache/` は中間ファイル。`gloss_en` を含むので `.gitignore` 済み。
 
 ### ここに無いもの

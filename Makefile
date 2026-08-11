@@ -21,7 +21,8 @@ all: build test verify commit
 	@echo "完了: $(CARDS_REPO)"
 
 ## build: cards.json / roots.json / REPORT.md を作る
-##        解析 API が要る: cd $(MORPH_REPO) && make serve
+##        解析は $(MORPH_REPO) の morphcli を直接呼ぶ（サーバは要らない）。
+##        Go 1.24 以降と calima の DB が要る: cd $(MORPH_REPO) && make fetch-db
 .PHONY: build
 build:
 	$(NODE) build.mjs

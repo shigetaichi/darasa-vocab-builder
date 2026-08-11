@@ -301,14 +301,19 @@ check('darasa-vocab-cards に LICENSE / NOTICE / README がある', () => {
     assert(notice.includes(who), `NOTICE に ${who} が無い`);
   }
 
+  // GPL v2 が求めるのは「対応するソース」に辿り着けることである。
+  //
+  // ⚠️ **具体的な make の手順が cards 側にあることを求めない。**
+  //    手順は生成器（このリポジトリ）の README に一本化した。
+  //    2箇所に書くと必ず片方が古くなる。cards 側に要るのは**案内**である。
   const readme = fs.readFileSync(path.join(PATHS.cardsRepo, 'README.md'), 'utf8');
-  for (const step of ['make fetch-db', 'make handoff']) {
-    assert(readme.includes(step), `README に生成手順 ${step} が無い`);
-  }
-  // 生成の呼び出し口。M3 で `make vocab`（arabic）→ `make build`（builder）に変わる
   assert(
-    readme.includes('make vocab') || readme.includes('make build'),
-    'README に生成の呼び出し（make vocab / make build）が無い',
+    readme.includes('darasa-vocab-builder'),
+    'README が生成器（darasa-vocab-builder）を指していない。「対応するソース」に辿り着けない',
+  );
+  assert(
+    notice.includes('darasa-vocab-builder'),
+    'NOTICE が生成器（darasa-vocab-builder）を指していない',
   );
   return `LICENSE ${license.split('\n').length} 行 / NOTICE / README`;
 });
