@@ -38,6 +38,9 @@ export function renderReport(s, lexicon) {
     ['教材語彙（`lex:`）', s.lexVocabCards],
     ['教材語彙（`vocab:` 独自ID）', s.ownIdCards],
     ['教材語彙 合計', s.vocabCards],
+    // 手で足した分は、0 枚のときは行ごと出さない（REPORT.md の差分を増やさない）
+    ...(s.includeCards ? [['手で拾ったレンマ（`include.tsv`）', s.includeCards]] : []),
+    ...(s.manualCards ? [['手で足したカード（`manual:`）', s.manualCards]] : []),
     ['頻度補充（`lex:`）', s.freqCards],
     ['**合計**', `**${s.totalCards}**`],
   ]));

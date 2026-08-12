@@ -20,6 +20,7 @@ import { execFileSync } from 'node:child_process';
 
 import { PATHS, REPO_ROOT, FREQUENCY } from './config.mjs';
 import { readVocabSource } from './vocab-source.mjs';
+import { readManualCardsTsv } from './manual.mjs';
 import { FORBIDDEN_CARD_KEYS } from './serialize.mjs';
 
 let failures = 0;
@@ -173,12 +174,51 @@ check('入力（vocab-source.tsv / overrides.tsv）を書き換えていない',
   // 生成器は cards.json / roots.json / REPORT.md しか書かない。
   // ⚠️ overrides.tsv を触ると card_id の対応が変わり、学習履歴が別のカードに移る
   //    （MIGRATION-REPOS.md §3 のリスク表）。
+  //
+  // ⚠️ **include.tsv / manual-cards.tsv はここで見ない。**
+  //    あれは人がその場で行を足す入力なので、「未コミットの差分がある」状態が
+  //    正常系である。git の状態で見ると、足すたびに検査が落ちて意味を失う。
+  //    「生成器が書き換えない」ことは build.mjs が入力のハッシュで直接見ている。
   const diff = git(
     ['status', '--porcelain', '--', 'vocab-source.tsv', 'overrides.tsv'],
     PATHS.cardsRepo,
   ).trim();
   assert(diff === '', `入力に差分がある:\n${diff}`);
   return '差分なし';
+});
+
+check('vocab: と manual: が混ざっていない（段階5 §3.7）', () => {
+  // ⚠️ `vocab:` は教材の MDX が正なので、教材から語が消えれば消える。
+  //    `manual:` は手で消したときだけ消える。混ぜると、教材を編集したときに
+  //    手で足したカードが黙って消える。
+  const declared = new Set(readManualCardsTsv(PATHS.manualCards).map((row) => row.card_id));
+  const manual = cards.cards.filter((c) => c.card_id.startsWith('manual:'));
+  const vocab = cards.cards.filter((c) => c.card_id.startsWith('vocab:'));
+
+  for (const card of manual) {
+    assert(card.source === 'manual', `${card.card_id} の source が manual でない: ${card.source}`);
+    assert(declared.has(card.card_id), `${card.card_id} が manual-cards.tsv に無い`);
+    assert(card.vocab_path === null, `${card.card_id} に vocab_path がある（教材由来に見える）`);
+  }
+  for (const card of vocab) {
+    assert(card.source === 'vocab', `${card.card_id} の source が vocab でない: ${card.source}`);
+    assert(!declared.has(card.card_id), `${card.card_id} が manual-cards.tsv にもある`);
+  }
+  // 接頭辞は3つだけ。増やすときは「いつ消えるか」を決めてからにすること
+  const unknown = cards.cards.filter((c) => !/^(lex|vocab|manual):/.test(c.card_id));
+  assert(unknown.length === 0, `知らない接頭辞: ${unknown.slice(0, 3).map((c) => c.card_id)}`);
+
+  return `vocab: ${vocab.length} 枚 / manual: ${manual.length} 枚`;
+});
+
+check('手で拾ったレンマが重複していない', () => {
+  const ids = cards.cards.map((c) => c.card_id);
+  assert(new Set(ids).size === ids.length, 'card_id が重複している');
+  const include = cards.cards.filter((c) => c.source === 'include');
+  for (const card of include) {
+    assert(card.card_id.startsWith('lex:'), `${card.card_id} が lex: で始まっていない`);
+  }
+  return include.length ? `include ${include.length} 枚` : '手で拾ったレンマは無い';
 });
 
 // ---------------------------------------------------------------------------

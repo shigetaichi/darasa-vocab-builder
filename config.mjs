@@ -25,6 +25,10 @@ export const PATHS = {
   vocabSource: path.join(SIBLINGS, 'darasa-vocab-cards/vocab-source.tsv'),
   /** 人が決めた同音語の割り当て。**入力**なので出力先ではなくここから読む */
   overrides: path.join(SIBLINGS, 'darasa-vocab-cards/overrides.tsv'),
+  /** 頻度の範囲外から手で拾うレンマ。**入力**（段階5 §3.7） */
+  include: path.join(SIBLINGS, 'darasa-vocab-cards/include.tsv'),
+  /** calima に無い語。card_id は manual: で始まる。**入力**（段階5 §3.7） */
+  manualCards: path.join(SIBLINGS, 'darasa-vocab-cards/manual-cards.tsv'),
 
   /** 語彙の正本。lemma_id → diac / bare / key / root_id / pos */
   lexicon: path.join(SIBLINGS, 'darasa-morph/lexicon.tsv'),

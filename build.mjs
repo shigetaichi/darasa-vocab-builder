@@ -33,6 +33,12 @@ import {
   findBareCollisions,
   findDiacCollisions,
 } from './cards.mjs';
+import {
+  buildIncludeCards,
+  buildManualCards,
+  readIncludeTsv,
+  readManualCardsTsv,
+} from './manual.mjs';
 import { serializeCards, serializeRoots, toJson, FORBIDDEN_CARD_KEYS } from './serialize.mjs';
 import { renderReport } from './report.mjs';
 
@@ -96,6 +102,12 @@ async function main() {
   log(`解析器: ${meta.analyzer}（morphcli）/ calima ${meta.calima_version}`);
 
   // ---- 入力 -----------------------------------------------------------------
+  // 人が書く入力のハッシュ。生成の最後に見比べる（下の「入力を書き換えていない」）。
+  // ⚠️ `glossLemma` は入っていない。あれは**書き込み先**でもある（教材の訳の流し込み）
+  const inputHashes = [PATHS.vocabSource, PATHS.overrides, PATHS.include, PATHS.manualCards].map(
+    (file) => ({ file, hash: hashFile(file) }),
+  );
+
   const lexicon = readLexicon(PATHS.lexicon);
   const freqOrder = readFrequencyOrder(PATHS.lemmaFreq);
   const rankOf = new Map(freqOrder.map((f) => [f.lemma_id, f.rank]));
@@ -153,8 +165,33 @@ async function main() {
 
   // ---- カード ---------------------------------------------------------------
   const { cards: vocabCards, seeds, surfaceToCard } = buildVocabCards(entries, lemmaOf, lexicon);
-  const freqCards = buildFrequencyCards(freqOrder, lexicon, new Set(vocabCards.keys()), FREQUENCY);
-  log(`カード: 教材 ${vocabCards.size} 枚 / 頻度補充 ${freqCards.size} 枚`);
+
+  // 手で足したもの（段階5 §3.7）。**教材カードの直後、頻度補充の前**に置く。
+  // 人が名指しで選んだ語なので、頻度で埋めた語より先に出したい。
+  // ⚠️ 並びが変わっても card_id は変わらない（card_id は位置に依らない）。
+  const includeRows = readIncludeTsv(PATHS.include);
+  const manualRows = readManualCardsTsv(PATHS.manualCards);
+  const { cards: includeCards, skipped: includeSkipped } = buildIncludeCards(
+    includeRows,
+    lexicon,
+    new Set(vocabCards.keys()),
+  );
+  const manualCards = buildManualCards(
+    manualRows,
+    new Set([...vocabCards.keys(), ...includeCards.keys()]),
+  );
+
+  // 頻度補充は、手で足した分も「既に取ってある」ものとして避ける
+  const taken = new Set([...vocabCards.keys(), ...includeCards.keys(), ...manualCards.keys()]);
+  const freqCards = buildFrequencyCards(freqOrder, lexicon, taken, FREQUENCY);
+  log(
+    `カード: 教材 ${vocabCards.size} 枚 / 頻度補充 ${freqCards.size} 枚` +
+      (includeCards.size ? ` / 手で拾ったレンマ ${includeCards.size} 枚` : '') +
+      (manualCards.size ? ` / 手で足したカード ${manualCards.size} 枚` : ''),
+  );
+  for (const row of includeSkipped) {
+    log(`  include.tsv: ${row.lemma_id} は${row.reason_skipped}ので飛ばした`);
+  }
 
   // ---- 訳語オーバーレイ ------------------------------------------------------
   // 教材の translation を darasa-gloss-ja へ流し込む（初版。§4.2）。
@@ -186,7 +223,12 @@ async function main() {
   const glossRows = applied.rows;
   const publishable = publishableGlosses(glossRows);
 
-  const allCards = [...vocabCards.values(), ...freqCards.values()];
+  const allCards = [
+    ...vocabCards.values(),
+    ...includeCards.values(),
+    ...manualCards.values(),
+    ...freqCards.values(),
+  ];
   for (const card of allCards) {
     if (card.lemma_id) {
       // 載せるのは manual だけ。mt は「下訳がある語」であって「訳語がある語」ではない
@@ -208,6 +250,11 @@ async function main() {
     `lemma-freq=${hashFile(PATHS.lemmaFreq)}`,
     `gloss=${sha256([...publishable.keys()].sort().map((k) => `${k}\t${publishable.get(k)}`).join('\n'))}`,
     `overrides=${hashFile(overrides.file)}`,
+    // ⚠️ **中身のある入力だけを版の材料にする。** 空のまま行を足すと、
+    //    カードが1枚も変わっていないのに version が動く。
+    //    行を足した時点で（そして戻したときも）版は正しく動く
+    ...(includeRows.length > 0 ? [`include=${hashFile(PATHS.include)}`] : []),
+    ...(manualRows.length > 0 ? [`manual-cards=${hashFile(PATHS.manualCards)}`] : []),
     // ⚠️ **この行の形を変えない。** 変えると version が動く。
     //    MDX 本文は private 側に残ったので、arabic が書き出した sha256 を使う。
     //    `sha256(s.source)` と同じ値であり、生成される文字列は1バイトも変わらない
@@ -264,6 +311,8 @@ async function main() {
     lexVocabCards: [...vocabCards.values()].filter((c) => c.lemma_id).length,
     ownIdCards: [...vocabCards.values()].filter((c) => !c.lemma_id).length,
     freqCards: freqCards.size,
+    includeCards: includeCards.size,
+    manualCards: manualCards.size,
     totalCards: allCards.length,
     rootNull: allCards.filter((c) => !c.root_id).length,
     bareCollisions: findBareCollisions(allCards),
@@ -293,6 +342,14 @@ async function main() {
     path.join(PATHS.cache, 'surface-to-card.json'),
     toJson(Object.fromEntries([...surfaceToCard.keys()].sort().map((s) => [s, surfaceToCard.get(s)]))),
   );
+
+  // ⚠️ **入力を書き換えていないことを、実物のハッシュで確かめる。**
+  //    生成器が書いてよいのは cards.json / roots.json / REPORT.md だけである。
+  //    include.tsv / manual-cards.tsv は人がその場で行を足す入力なので、
+  //    git の状態では「人が足した分」と区別が付かない。ここで直接見る。
+  for (const { file, hash } of inputHashes) {
+    if (hashFile(file) !== hash) throw new Error(`生成器が入力を書き換えた: ${file}`);
+  }
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(path.join(OUT_DIR, 'cards.json'), toJson(payload));
