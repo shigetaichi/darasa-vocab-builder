@@ -39,6 +39,7 @@ import {
   readIncludeTsv,
   readManualCardsTsv,
 } from './manual.mjs';
+import { applySurfaceOverrides, readSurfaceOverridesTsv } from './surface-overrides.mjs';
 import { serializeCards, serializeRoots, toJson, FORBIDDEN_CARD_KEYS } from './serialize.mjs';
 import { renderReport } from './report.mjs';
 
@@ -104,9 +105,13 @@ async function main() {
   // ---- 入力 -----------------------------------------------------------------
   // 人が書く入力のハッシュ。生成の最後に見比べる（下の「入力を書き換えていない」）。
   // ⚠️ `glossLemma` は入っていない。あれは**書き込み先**でもある（教材の訳の流し込み）
-  const inputHashes = [PATHS.vocabSource, PATHS.overrides, PATHS.include, PATHS.manualCards].map(
-    (file) => ({ file, hash: hashFile(file) }),
-  );
+  const inputHashes = [
+    PATHS.vocabSource,
+    PATHS.overrides,
+    PATHS.surfaceOverrides,
+    PATHS.include,
+    PATHS.manualCards,
+  ].map((file) => ({ file, hash: hashFile(file) }));
 
   const lexicon = readLexicon(PATHS.lexicon);
   const freqOrder = readFrequencyOrder(PATHS.lemmaFreq);
@@ -115,6 +120,8 @@ async function main() {
   const freqOf = new Map(freqOrder.map((f) => [f.lemma_id, f.freq]));
   // overrides.tsv は**入力**なので、出力先（--out）ではなく常に本来の場所から読む
   const overrides = readOverrides(PATHS.overrides);
+  // 見出しの差し替え（surface-overrides.mjs）。適用するのは**解決のあと**である
+  const surfaceOverrideRows = readSurfaceOverridesTsv(PATHS.surfaceOverrides);
 
   // 教材語彙は TSV から読む。括弧・スラッシュの分離は arabic 側で済んでいる。
   // mdxSources は MDX 本文のハッシュだけを持つ（本文は private 側に残る）。
@@ -128,7 +135,14 @@ async function main() {
   // key をそのまま lemma_id にした偽の候補が返るので、はじめから送らない
   const single = surfaces.filter((s) => !/\s/.test(s));
   const multiword = surfaces.filter((s) => /\s/.test(s));
-  const { results } = await analyzeSurfaces(single, { refresh: REFRESH, log });
+  // 差し替える見出しも解析器に通す。**`key` を自前で作らないため**と、
+  // 「その見出しが本当にそのレンマの語形か」を確かめるためである（surface-overrides.mjs）。
+  // ⚠️ ここに足しても、どのレンマが選ばれるかは変わらない。解決は見出しごとに
+  //    独立していて（resolve.mjs）、下のループが回すのは `single` だけである
+  const toAnalyze = [
+    ...new Set([...single, ...surfaceOverrideRows.map((r) => r.surface_diac).filter(Boolean)]),
+  ].sort();
+  const { results } = await analyzeSurfaces(toAnalyze, { refresh: REFRESH, log });
 
   const lemmaOf = new Map();
   const unresolved = [];
@@ -161,6 +175,16 @@ async function main() {
         decidedByLemmaId: resolved.decidedByLemmaId,
       });
     }
+  }
+
+  // ---- 見出しの差し替え ------------------------------------------------------
+  // ⚠️ **必ず解決（上のループ）のあと、カードを組む前に置く。**
+  //    resolve.mjs は台帳の `bare` を比較に使うので、先に差し替えると
+  //    **どのレンマが選ばれるかが変わりうる ＝ card_id が動きうる**（CLAUDE.md A-1）。
+  //    差し替えたあとは、教材カードも頻度補充も include も同じ台帳の行を見る。
+  const surfaceOverridesApplied = applySurfaceOverrides(lexicon, surfaceOverrideRows, results);
+  for (const o of surfaceOverridesApplied) {
+    log(`見出しの差し替え: ${o.lemma_id} ${o.from} → ${o.to}`);
   }
 
   // ---- カード ---------------------------------------------------------------
@@ -250,6 +274,11 @@ async function main() {
     `lemma-freq=${hashFile(PATHS.lemmaFreq)}`,
     `gloss=${sha256([...publishable.keys()].sort().map((k) => `${k}\t${publishable.get(k)}`).join('\n'))}`,
     `overrides=${hashFile(overrides.file)}`,
+    // 見出しの差し替えは**カードの見た目を変える**ので、版の材料に入れる。
+    // ⚠️ card_id は変わらない。版が上がるのはカードの中身が変わったからである
+    ...(surfaceOverrideRows.length > 0
+      ? [`surface-overrides=${hashFile(PATHS.surfaceOverrides)}`]
+      : []),
     // ⚠️ **中身のある入力だけを版の材料にする。** 空のまま行を足すと、
     //    カードが1枚も変わっていないのに version が動く。
     //    行を足した時点で（そして戻したときも）版は正しく動く
@@ -319,6 +348,12 @@ async function main() {
     diacCollisions: findDiacCollisions(allCards),
     homographPicks,
     overrideApplied,
+    surfaceOverridesApplied,
+    // 表に書いてあるのにカードが1枚も無いレンマ。**止めない**（頻度の範囲を
+    // 狭めれば起こりうる）が、放っておくと古い行が黙って残るのでレポートに出す
+    surfaceOverridesUnused: surfaceOverridesApplied.filter(
+      (o) => !allCards.some((c) => c.lemma_id === o.lemma_id),
+    ),
     fulfillment: fulfillment(
       glossRows,
       new Set(allCards.filter((c) => c.lemma_id).map((c) => c.lemma_id)),

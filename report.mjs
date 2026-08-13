@@ -171,7 +171,41 @@ export function renderReport(s, lexicon) {
   }
   out.push('');
 
-  out.push('## 6. 訳語の充足率');
+  out.push('## 6. 見出しの差し替え');
+  out.push('');
+  out.push('calima には、**別々の語がひとつの lex キーに同居している行**がある。');
+  out.push('台帳の見出しは lex キーそのものなので、そういうレンマでは');
+  out.push('カードの表に別語が出る（裏の訳語は正しいまま）。');
+  out.push('`surface-overrides.tsv` は、その**見出しだけ**を人が直した表である。');
+  out.push('');
+  out.push('⚠️ 直すのは表示だけで、`lemma_id` は動かさない。');
+  out.push('つまり **`card_id` は変わらない**（学習履歴は動かない）。');
+  out.push('');
+  if (!s.surfaceOverridesApplied || s.surfaceOverridesApplied.length === 0) {
+    out.push('なし。');
+  } else {
+    out.push(table([
+      ['レンマ', '台帳の見出し', '差し替え後', '`key`', '理由'],
+      ['---', '---', '---', '---', '---'],
+      ...s.surfaceOverridesApplied.map((o) => [
+        `\`${o.lemma_id}\``,
+        o.from,
+        `**${o.to}**`,
+        o.key_from === o.key_to ? `\`${o.key_to}\`` : `\`${o.key_from}\` → \`${o.key_to}\``,
+        o.reason || '—',
+      ]),
+    ]));
+    if (s.surfaceOverridesUnused?.length) {
+      out.push('');
+      out.push('⚠️ 次のレンマは**カードになっていない。** 上流が直ったか、');
+      out.push('頻度の範囲から外れたかのどちらかである。行を消してよいか確認すること。');
+      out.push('');
+      out.push(s.surfaceOverridesUnused.map((o) => `- \`${o.lemma_id}\``).join('\n'));
+    }
+  }
+  out.push('');
+
+  out.push('## 7. 訳語の充足率');
   out.push('');
   out.push('**`manual`（人が確認した訳）と `mt`（機械翻訳の下訳）を別々に出す。**');
   out.push('`cards.json` に載るのは `manual` だけである。');
@@ -196,7 +230,7 @@ export function renderReport(s, lexicon) {
   out.push('頻出語から埋めれば頻度加重は先に上がる。');
   out.push('');
 
-  out.push('## 7. 入っていないもの');
+  out.push('## 8. 入っていないもの');
   out.push('');
   out.push('| フィールド | 理由 |');
   out.push('| --- | --- |');

@@ -40,6 +40,7 @@ MIT の生成器を通しても由来は消えない。
 |---|---|---|
 | `../darasa-vocab-cards/vocab-source.tsv` | darasa-vocab-cards | 教材語彙の見出しと訳。**生成物**（教材 MDX は非公開） |
 | `../darasa-vocab-cards/overrides.tsv` | darasa-vocab-cards | 人が決めた同音語の割り当て |
+| `../darasa-vocab-cards/surface-overrides.tsv` | darasa-vocab-cards | 人が直した見出し（→ [下記](#見出しの差し替え)） |
 | `../darasa-morph/lexicon.tsv` | `make handoff` | レンマの正本（`diac` / `bare` / `key` / `root_id` / `pos`） |
 | `../darasa-morph/lemma-freq.tsv` | `make handoff` | 頻度順。**ビルド時にしか使わない**（§4.14） |
 | `../darasa-gloss-ja/ja/lemma.tsv` | darasa-gloss-ja | 日本語訳。`manual` だけがカードに載る |
@@ -163,6 +164,27 @@ lemma_id が付いた → lex:مَكْتَبَة_1
 正しい割り当ては **`../darasa-vocab-cards/overrides.tsv`** に書く。
 
 ⚠️ 公開後に書き換えると `card_id` の対応が変わり、**学習履歴が別のカードに移る。**
+
+---
+
+## 見出しの差し替え
+
+calima には、**別々の語がひとつの lex キーに同居している行**がある。
+`راوَنْد_1` は名詞 راوَنْد（rhubarb）と動詞 رَأَى（see;think;believe）の語形を同じキーに持つ。
+台帳の見出しは lex キーそのものなので、このレンマのカードは
+**裏が「見る」なのに表が「ルバーブ」**になる。訳語ではなく見出しが壊れている。
+
+その見出しだけを **`../darasa-vocab-cards/surface-overrides.tsv`**
+（`lemma_id \t 見出し \t 理由`）で差し替える。適用結果は `REPORT.md` §6 に出る。
+
+- **`lemma_id` は動かさない。** つまり `card_id` は変わらず、学習履歴も動かない
+- `surface_bare` は差し替えた見出しから作り直し、`key` は**解析器が返したもの**を使う
+  （正規化を自前で書かない）
+- 差し替えた見出しがそのレンマの語形として解析されない行は、生成器が止める
+- **台帳の見出しと同じになった行も止める。** 上流が直った合図なので、行を消すこと
+
+同音語の選び直し（`overrides.tsv`）とは別物である。あちらは「どのレンマを採るか」、
+こちらは「採ったレンマをどう表示するか」。品詞・語根・訳語はここでは直せない。
 
 ---
 

@@ -25,6 +25,11 @@ export const PATHS = {
   vocabSource: path.join(SIBLINGS, 'darasa-vocab-cards/vocab-source.tsv'),
   /** 人が決めた同音語の割り当て。**入力**なので出力先ではなくここから読む */
   overrides: path.join(SIBLINGS, 'darasa-vocab-cards/overrides.tsv'),
+  /**
+   * 見出しの差し替え。**入力**（surface-overrides.mjs）。
+   * calima が別語を同じ lex キーに入れている行を、**表示の側だけ**人が直す
+   */
+  surfaceOverrides: path.join(SIBLINGS, 'darasa-vocab-cards/surface-overrides.tsv'),
   /** 頻度の範囲外から手で拾うレンマ。**入力**（段階5 §3.7） */
   include: path.join(SIBLINGS, 'darasa-vocab-cards/include.tsv'),
   /** calima に無い語。card_id は manual: で始まる。**入力**（段階5 §3.7） */

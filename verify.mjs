@@ -21,6 +21,8 @@ import { execFileSync } from 'node:child_process';
 import { PATHS, REPO_ROOT, FREQUENCY } from './config.mjs';
 import { readVocabSource } from './vocab-source.mjs';
 import { readManualCardsTsv } from './manual.mjs';
+import { readSurfaceOverridesTsv } from './surface-overrides.mjs';
+import { stripDiacritics } from './diacritics.mjs';
 import { FORBIDDEN_CARD_KEYS } from './serialize.mjs';
 
 let failures = 0;
@@ -209,6 +211,43 @@ check('vocab: と manual: が混ざっていない（段階5 §3.7）', () => {
   assert(unknown.length === 0, `知らない接頭辞: ${unknown.slice(0, 3).map((c) => c.card_id)}`);
 
   return `vocab: ${vocab.length} 枚 / manual: ${manual.length} 枚`;
+});
+
+check('見出しの差し替えが cards.json に反映されている', () => {
+  // ⚠️ 直すのは**表示だけ**である。card_id（＝ lemma_id）が動いていないことも一緒に見る。
+  //    動いていたら学習履歴が別のカードへ移っている（CLAUDE.md A-1）。
+  const rows = readSurfaceOverridesTsv(PATHS.surfaceOverrides);
+  if (rows.length === 0) return '表が空';
+
+  const missing = [];
+  for (const row of rows) {
+    const card = byId.get(`lex:${row.lemma_id}`);
+    if (!card) {
+      // カードになっていないレンマ。頻度の範囲を狭めれば起こりうるので落とさない
+      missing.push(row.lemma_id);
+      continue;
+    }
+    assert(
+      card.surface_diac === row.surface_diac,
+      `${card.card_id} の見出しが差し替わっていない: ${card.surface_diac}（表は ${row.surface_diac}）`,
+    );
+    assert(
+      card.surface_bare === stripDiacritics(row.surface_diac),
+      `${card.card_id} の surface_bare が見出しと合っていない: ${card.surface_bare}`,
+    );
+    // key は無母音の衝突判定に使う。差し替えた見出しのものに揃っていないと、
+    // 「母音を付けて出す」判定が別の語の組で行われる（CLAUDE.md A-6）
+    assert(card.key, `${card.card_id} に key が無い`);
+    assert(
+      card.key === stripDiacritics(card.key),
+      `${card.card_id} の key に母音記号が残っている: ${card.key}`,
+    );
+  }
+  const applied = rows.length - missing.length;
+  return (
+    `${applied} / ${rows.length} 件が反映` +
+    (missing.length ? `（カードが無い: ${missing.join(', ')}）` : '')
+  );
 });
 
 check('手で拾ったレンマが重複していない', () => {
