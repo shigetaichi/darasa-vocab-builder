@@ -34,6 +34,11 @@ export const PATHS = {
   include: path.join(SIBLINGS, 'darasa-vocab-cards/include.tsv'),
   /** calima に無い語。card_id は manual: で始まる。**入力**（段階5 §3.7） */
   manualCards: path.join(SIBLINGS, 'darasa-vocab-cards/manual-cards.tsv'),
+  /**
+   * 頻度補充から外すレンマ。**入力**（exclude.mjs）。
+   * 頻度を別の語に吸われて入った珍しい語や、見出しが同じになる組の片方を外す
+   */
+  exclude: path.join(SIBLINGS, 'darasa-vocab-cards/exclude.tsv'),
 
   /** 語彙の正本。lemma_id → diac / bare / key / root_id / pos */
   lexicon: path.join(SIBLINGS, 'darasa-morph/lexicon.tsv'),

@@ -53,6 +53,34 @@ export function renderReport(s, lexicon) {
   out.push('カードの並び順（教材 → 頻度順）がその情報を担う。');
   out.push('');
 
+  // 外す指定が1行も無いときは節ごと出さない（REPORT.md の差分を増やさない）
+  const excludeApplied = s.excludeApplied ?? [];
+  const excludeUnused = s.excludeUnused ?? [];
+  if (excludeApplied.length || excludeUnused.length) {
+    out.push('### 1.1 頻度補充から外したレンマ（`exclude.tsv`）');
+    out.push('');
+    out.push('頻度台帳は曖昧な語形の頻度を最尤のレンマに全部寄せるので、');
+    out.push('ありふれた語の頻度が綴りの同じ珍しい語に吸われることがある。');
+    out.push('そうして入った語と、見出しが同じになる組の片方を、人が選んで外した。');
+    out.push('外したカードの学習記録は消えない（サイトが保持し、集計から外す）。');
+    out.push('');
+    if (excludeApplied.length) {
+      out.push(table([
+        ['レンマ', '理由'],
+        ['---', '---'],
+        ...excludeApplied.map((e) => [`\`${e.lemma_id}\``, e.reason || '—']),
+      ]));
+      out.push('');
+    }
+    if (excludeUnused.length) {
+      out.push('⚠️ 次の行は**外さなくてもカードにならなかった**（頻度の範囲外か、品詞が対象外）。');
+      out.push('頻度補充の設定を変えたときに効くので残してよいが、不要なら消すこと。');
+      out.push('');
+      out.push(excludeUnused.map((e) => `- \`${e.lemma_id}\``).join('\n'));
+      out.push('');
+    }
+  }
+
   out.push('## 2. 抽出');
   out.push('');
   out.push(table([

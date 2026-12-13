@@ -40,6 +40,7 @@ import {
   readManualCardsTsv,
 } from './manual.mjs';
 import { applySurfaceOverrides, readSurfaceOverridesTsv } from './surface-overrides.mjs';
+import { readExcludeTsv, checkExclusions, partitionExclusions } from './exclude.mjs';
 import { serializeCards, serializeRoots, toJson, FORBIDDEN_CARD_KEYS } from './serialize.mjs';
 import { renderReport } from './report.mjs';
 
@@ -111,6 +112,7 @@ async function main() {
     PATHS.surfaceOverrides,
     PATHS.include,
     PATHS.manualCards,
+    PATHS.exclude,
   ].map((file) => ({ file, hash: hashFile(file) }));
 
   const lexicon = readLexicon(PATHS.lexicon);
@@ -205,13 +207,34 @@ async function main() {
     new Set([...vocabCards.keys(), ...includeCards.keys()]),
   );
 
+  // 頻度補充から外すレンマ（exclude.mjs）。教材の語・include.tsv と矛盾していれば止める
+  const excludeRows = readExcludeTsv(PATHS.exclude);
+  const excluded = checkExclusions(excludeRows, lexicon, {
+    vocabCardIds: new Set(vocabCards.keys()),
+    includeIds: new Set(includeRows.map((row) => row.lemma_id)),
+  });
+
   // 頻度補充は、手で足した分も「既に取ってある」ものとして避ける
   const taken = new Set([...vocabCards.keys(), ...includeCards.keys(), ...manualCards.keys()]);
-  const freqCards = buildFrequencyCards(freqOrder, lexicon, taken, FREQUENCY);
+  // 外すレンマも「取ってある」ものとして扱う。頻度補充の規則そのものは変えない
+  const freqCards = buildFrequencyCards(
+    freqOrder,
+    lexicon,
+    new Set([...taken, ...[...excluded].map((id) => `lex:${id}`)]),
+    FREQUENCY,
+  );
+  // どの行が実際に効いたかは、外さなかった場合と比べて出す（レポート用）
+  const exclusions = partitionExclusions(
+    excludeRows,
+    excluded.size > 0
+      ? new Set(buildFrequencyCards(freqOrder, lexicon, taken, FREQUENCY).keys())
+      : new Set(),
+  );
   log(
     `カード: 教材 ${vocabCards.size} 枚 / 頻度補充 ${freqCards.size} 枚` +
       (includeCards.size ? ` / 手で拾ったレンマ ${includeCards.size} 枚` : '') +
-      (manualCards.size ? ` / 手で足したカード ${manualCards.size} 枚` : ''),
+      (manualCards.size ? ` / 手で足したカード ${manualCards.size} 枚` : '') +
+      (exclusions.applied.length ? ` / 外したレンマ ${exclusions.applied.length} 件` : ''),
   );
   for (const row of includeSkipped) {
     log(`  include.tsv: ${row.lemma_id} は${row.reason_skipped}ので飛ばした`);
@@ -284,6 +307,8 @@ async function main() {
     //    行を足した時点で（そして戻したときも）版は正しく動く
     ...(includeRows.length > 0 ? [`include=${hashFile(PATHS.include)}`] : []),
     ...(manualRows.length > 0 ? [`manual-cards=${hashFile(PATHS.manualCards)}`] : []),
+    // 外す指定も同じ扱い。行が無ければ版の材料に入れない（カードが変わらないので）
+    ...(excludeRows.length > 0 ? [`exclude=${hashFile(PATHS.exclude)}`] : []),
     // ⚠️ **この行の形を変えない。** 変えると version が動く。
     //    MDX 本文は private 側に残ったので、arabic が書き出した sha256 を使う。
     //    `sha256(s.source)` と同じ値であり、生成される文字列は1バイトも変わらない
@@ -303,6 +328,10 @@ async function main() {
   if (overlap.length > 0) problems.push(`教材と頻度補充で重複: ${overlap.join(', ')}`);
   if (overrideUnused.size > 0) {
     problems.push(`overrides.tsv に、教材に無い見出しがある: ${[...overrideUnused].join(', ')}`);
+  }
+  const leakedExcluded = allCards.filter((card) => card.lemma_id && excluded.has(card.lemma_id));
+  if (leakedExcluded.length > 0) {
+    problems.push(`exclude.tsv のレンマがカードになっている: ${leakedExcluded.map((c) => c.card_id).join(', ')}`);
   }
   if (problems.length > 0) {
     for (const p of problems) log(`  ✗ ${p}`);
@@ -342,6 +371,8 @@ async function main() {
     freqCards: freqCards.size,
     includeCards: includeCards.size,
     manualCards: manualCards.size,
+    excludeApplied: exclusions.applied,
+    excludeUnused: exclusions.unused,
     totalCards: allCards.length,
     rootNull: allCards.filter((c) => !c.root_id).length,
     bareCollisions: findBareCollisions(allCards),

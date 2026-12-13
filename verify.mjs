@@ -21,6 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { PATHS, REPO_ROOT, FREQUENCY } from './config.mjs';
 import { readVocabSource } from './vocab-source.mjs';
 import { readManualCardsTsv } from './manual.mjs';
+import { readExcludeTsv } from './exclude.mjs';
 import { readSurfaceOverridesTsv } from './surface-overrides.mjs';
 import { stripDiacritics } from './diacritics.mjs';
 import { FORBIDDEN_CARD_KEYS } from './serialize.mjs';
@@ -248,6 +249,38 @@ check('見出しの差し替えが cards.json に反映されている', () => {
     `${applied} / ${rows.length} 件が反映` +
     (missing.length ? `（カードが無い: ${missing.join(', ')}）` : '')
   );
+});
+
+check('exclude.tsv のレンマがカードになっていない', () => {
+  const rows = readExcludeTsv(PATHS.exclude);
+  if (rows.length === 0) return '外す指定は無い';
+  const leaked = rows.filter((row) => byId.has(`lex:${row.lemma_id}`));
+  assert(
+    leaked.length === 0,
+    `外したはずのレンマがカードにある: ${leaked.slice(0, 5).map((r) => r.lemma_id).join(', ')}`,
+  );
+  return `${rows.length} 行、カードへの流入 0 件`;
+});
+
+check('訳語つきのカードに、見出しが同じ組が1つも無い', () => {
+  // 母音を付けても見出しが同じで、どちらにも訳語がある組は、表を見ただけでは
+  // どちらの訳を答えればよいか決まらない。**問題として成立していない**（CLAUDE.md A-6）。
+  //
+  // ⚠️ 訳語の無いカードは出題されないので数えない。訳語を確認して manual に上げた
+  //    ときにここで止まったら、exclude.tsv で片方を外すか、surface-overrides.tsv で
+  //    見出しを区別すること（REPORT.md §4.1 に組の一覧が出る）。
+  const byFront = new Map();
+  for (const card of cards.cards) {
+    if (!card.gloss_ja) continue;
+    if (!byFront.has(card.surface_diac)) byFront.set(card.surface_diac, []);
+    byFront.get(card.surface_diac).push(card.card_id);
+  }
+  const groups = [...byFront.values()].filter((ids) => ids.length > 1);
+  assert(
+    groups.length === 0,
+    `${groups.length} 組: ${groups.slice(0, 5).map((ids) => ids.join(' / ')).join('、')}`,
+  );
+  return `訳語つき ${[...byFront.values()].reduce((n, ids) => n + ids.length, 0)} 枚`;
 });
 
 check('手で拾ったレンマが重複していない', () => {

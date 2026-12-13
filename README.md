@@ -41,6 +41,9 @@ MIT の生成器を通しても由来は消えない。
 | `../darasa-vocab-cards/vocab-source.tsv` | darasa-vocab-cards | 教材語彙の見出しと訳。**生成物**（教材 MDX は非公開） |
 | `../darasa-vocab-cards/overrides.tsv` | darasa-vocab-cards | 人が決めた同音語の割り当て |
 | `../darasa-vocab-cards/surface-overrides.tsv` | darasa-vocab-cards | 人が直した見出し（→ [下記](#見出しの差し替え)） |
+| `../darasa-vocab-cards/include.tsv` | darasa-vocab-cards | 人が拾ったレンマ。教材の直後・頻度順の前に並ぶ（→ [下記](#頻度順より前に出す)） |
+| `../darasa-vocab-cards/manual-cards.tsv` | darasa-vocab-cards | calima に無い語のカード（`manual:`） |
+| `../darasa-vocab-cards/exclude.tsv` | darasa-vocab-cards | 頻度補充から外すレンマ（→ [下記](#頻度補充から外す)） |
 | `../darasa-morph/lexicon.tsv` | `make handoff` | レンマの正本（`diac` / `bare` / `key` / `root_id` / `pos`） |
 | `../darasa-morph/lemma-freq.tsv` | `make handoff` | 頻度順。**ビルド時にしか使わない**（§4.14） |
 | `../darasa-gloss-ja/ja/lemma.tsv` | darasa-gloss-ja | 日本語訳。`manual` だけがカードに載る |
@@ -136,6 +139,7 @@ lemma_id が付いた → lex:مَكْتَبَة_1
 | `ledger.mjs` | `../darasa-morph` の台帳を読む。コピーしない |
 | `gloss.mjs` | 訳語オーバーレイの読み書きとバリデータ |
 | `cards.mjs` | カードの組み立て。副作用なし |
+| `exclude.mjs` | `exclude.tsv` を読み、教材の語・`include.tsv` との矛盾を止める |
 | `serialize.mjs` | キー順を固定した直列化 |
 | `report.mjs` | 生成レポート（出力先の `REPORT.md`） |
 | `build.mjs` | 全部つなぐ |
@@ -185,6 +189,46 @@ calima には、**別々の語がひとつの lex キーに同居している行
 
 同音語の選び直し（`overrides.tsv`）とは別物である。あちらは「どのレンマを採るか」、
 こちらは「採ったレンマをどう表示するか」。品詞・語根・訳語はここでは直せない。
+
+---
+
+## 頻度補充から外す
+
+頻度台帳は、曖昧な語形の頻度を最尤のレンマへ**全部寄せる**。そのため、
+ありふれた語の頻度が綴りの同じ珍しい語に吸われて、珍しい語のほうが上位に入る。
+
+| コーパスの語形 | 本来の語 | 上位に入ったレンマ |
+|---|---|---|
+| ليس | لَيْسَ「〜ではない」 | `لَيِس-a_1`「勇敢である」 |
+| أيضاً | أَيْضاً「〜もまた」 | `أَيْض_1`「代謝」 |
+
+訳はそのレンマとしては正しいので、訳語の確認を通ってしまう。
+学習者は ليس を読むたびに「勇敢」を思い出すことになる。
+
+そういうレンマを **`../darasa-vocab-cards/exclude.tsv`**（`lemma_id \t 理由`）で外す。
+母音を付けても見出しが同じになる組の片方（答えが一意に決まらない）もここで外す。
+外した行は `REPORT.md` §1.1 に出る。
+
+- **外せるのは頻度補充だけ。** 教材の語を書くと生成器が止める。教材の見出しが
+  別のレンマに解決されているなら `overrides.tsv` で直す
+- `include.tsv` と同じレンマ、重複した行、理由の無い行、台帳に無い lemma_id も止める
+- **外したカードの学習記録は消えない。** サイトは `cards.json` に無い `card_id` の
+  ログを捨てずに保持し、集計から外して注記を出す（PHASE4-PLAN.md §4.13）。
+  それでも card_id を減らす操作なので、公開後に外すときは影響を確かめること
+- 行が1つも無ければ `version` の材料に入れない。ファイルを置いただけでは版は動かない
+
+`verify.mjs` は、外したレンマがカードに無いこと、**訳語つきのカードに見出しが同じ組が
+無いこと**を確かめる。訳語を `manual` に上げて後者が止まったら、ここで片方を外すか、
+`surface-overrides.tsv` で見出しを区別する。
+
+## 頻度順より前に出す
+
+`include.tsv` に書いたレンマは、教材カードの直後・頻度補充の前に、表の行の順で並ぶ。
+サイトは新しいカードを `cards.json` の順に導入するので、**頻度の範囲内にあるレンマを
+書くと導入が早まる。** `card_id` は `lex:<lemma_id>` のままなので学習記録は動かない。
+
+全寄せで本来の語が後ろへ押し出されたとき（`كُلّ`「すべての」が頻度補充の
+333 枚目にいた）に使う。外す語と前に出す語は、たいてい組になる。
 
 ---
 
