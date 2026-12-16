@@ -30,7 +30,7 @@ build:
 ## test: 生成器の単体テスト
 .PHONY: test
 test:
-	$(NODE) --test test/
+	$(NODE) --test test/*.test.mjs
 
 ## verify: 生成物に対して Q1 の完了条件を検査する
 .PHONY: verify
