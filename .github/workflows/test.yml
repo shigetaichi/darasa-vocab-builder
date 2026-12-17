@@ -1,0 +1,40 @@
+# 単体テストを PR ごとに回す（make test と同じ）。
+#
+# ⚠️ ここでは verify / build は回さない。どちらも calima（GPL v2 only）の DB と
+#    darasa-morph の台帳が要り、このリポジトリはそれを1バイトも持たない方針である。
+#    台帳が要るテストは「台帳が無ければ飛ばす」作りになっている。
+#
+# ⚠️ `node --test` にはディレクトリでなくファイルを渡す（Node 21 以降はディレクトリを
+#    探さない）。package.json の test はそうなっている。
+
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: npm test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+
+      - run: npm test
