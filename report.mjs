@@ -209,6 +209,17 @@ export function renderReport(s, lexicon) {
   out.push('⚠️ 直すのは表示だけで、`lemma_id` は動かさない。');
   out.push('つまり **`card_id` は変わらない**（学習履歴は動かない）。');
   out.push('');
+  if (s.verbCitation) {
+    out.push('**動詞の見出しは、この表とは別に規則で直している**（`citation.mjs`）。');
+    out.push('台帳の動詞は語末の短母音を持たない（`ذَهَب`）ので、完了形3人称男性単数');
+    out.push('（`ذَهَبَ`）にする。そうしないと、同じ綴りの名詞（`ذَهَب`「金」）と表が同じになる。');
+    out.push(
+      `台帳 ${s.verbCitation.lemmas.toLocaleString('en-US')} レンマに語末の َ を補い、` +
+        `そのうち **${s.verbCitation.cards} 枚**がカードになっている。`,
+    );
+    out.push('この表で差し替えたレンマには、規則を当てない。');
+    out.push('');
+  }
   if (!s.surfaceOverridesApplied || s.surfaceOverridesApplied.length === 0) {
     out.push('なし。');
   } else {
