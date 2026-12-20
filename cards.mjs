@@ -17,13 +17,42 @@ export function shortVocabPath(vocabPath) {
 }
 
 /**
- * テーマ。同一テーマの新規導入を1日 N 枚に制限するのに使う（§4.8 / §4.9）。
- * "topics/07-colors" → "colors"
+ * ページ名。"topics/07-colors" → "colors"
+ *
+ * `vocab-source.tsv` の theme 列はこれと一致していなければならない（vocab-source.mjs）。
+ * cards.json の `theme` に入るのは、これを {@link capThemeOf} に通したものである。
  */
 export function themeOf(vocabPath) {
   const base = vocabPath.split('/').pop() ?? '';
   const name = base.replace(/^\d+-/, '');
   return name === '' ? null : name;
+}
+
+/**
+ * 語が**主題で**まとまっている教材のディレクトリ。導入の上限をかけない。
+ *
+ * サイトは「同じ theme の新規カードは1日 N 枚まで」と決めている（§4.8 / §4.9）。
+ * 色・身体・国名・疑問詞のような**同じ種類の語**を同じ日にまとめて出すと、
+ * 取り違えが増えることが実験で確かめられているからである（Nakata & Suzuki 2019）。
+ *
+ * 場面のページ（空港・レストラン・病院…）は違う。同じ場面に一緒に出る語で、
+ * 品詞も混ざり、互いに置き換えられない。これは主題でまとめた組であり、
+ * まとめて学ぶと覚えやすいという報告がある（Tinkham 1997）。
+ * 上限をかけると1ページが5日に散らばり、まとめた意味が消える。
+ *
+ * そこで場面のページの語は `theme` を null にする（＝上限がかからない）。
+ * ⚠️ ページ名（themeOf）はそのまま vocab-source.tsv との突き合わせに使う。変えるのは cards.json だけ。
+ * ⚠️ card_id は変わらない（theme は card_id の材料ではない）。
+ */
+export const THEMATIC_VOCAB_DIRS = ['scenes'];
+
+/**
+ * cards.json の `theme`。**同じ種類の語のまとまり**であり、サイトが導入の上限に使う。
+ * "topics/07-colors" → "colors"、"scenes/01-airport" → null
+ */
+export function capThemeOf(vocabPath) {
+  const dir = vocabPath.split('/')[0];
+  return THEMATIC_VOCAB_DIRS.includes(dir) ? null : themeOf(vocabPath);
 }
 
 /**
@@ -104,7 +133,7 @@ export function buildVocabCards(entries, lemmaOf, lexicon) {
           root_id: row.root_id,
           source: 'vocab',
           vocab_path: entry.vocabPath,
-          theme: themeOf(entry.vocabPath),
+          theme: capThemeOf(entry.vocabPath),
           _notes: [],
           _translations: [],
         };
@@ -134,7 +163,7 @@ export function buildVocabCards(entries, lemmaOf, lexicon) {
           root_id: null,
           source: 'vocab',
           vocab_path: entry.vocabPath,
-          theme: themeOf(entry.vocabPath),
+          theme: capThemeOf(entry.vocabPath),
           _notes: [],
           _translations: [],
         };

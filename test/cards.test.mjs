@@ -11,6 +11,7 @@ import {
   findDiacCollisions,
   shortVocabPath,
   themeOf,
+  capThemeOf,
 } from '../cards.mjs';
 import { serializeCard, FORBIDDEN_CARD_KEYS } from '../serialize.mjs';
 
@@ -46,6 +47,37 @@ test('パスとテーマの導出', () => {
   assert.equal(shortVocabPath('scenes/01-airport'), 'scenes/01');
   assert.equal(themeOf('topics/07-colors'), 'colors');
   assert.equal(themeOf('parts-of-speech/08-nouns-of-instrument'), 'nouns-of-instrument');
+});
+
+test('cards.json の theme: 同じ種類の語のページだけに付き、場面のページは null', () => {
+  // 場面のページは主題でまとまった語なので、導入の上限をかけない（cards.mjs のコメント）
+  assert.equal(capThemeOf('topics/07-colors'), 'colors');
+  assert.equal(capThemeOf('parts-of-speech/06-interrogatives'), 'interrogatives');
+  assert.equal(capThemeOf('scenes/01-airport'), null);
+  assert.equal(capThemeOf('scenes/10-business-meeting'), null);
+  // ページ名そのもの（vocab-source.tsv との突き合わせに使う）は変わらない
+  assert.equal(themeOf('scenes/01-airport'), 'airport');
+});
+
+test('場面のページの語は theme が null になる。card_id はページ名に依らない', () => {
+  const entries = [
+    entry({ vocabPath: 'scenes/08-bank', surface: 'بَنْكٌ', translation: '銀行' }),
+    entry({ vocabPath: 'scenes/08-bank', surface: 'بِطَاقَةُ ائْتِمَانٍ', translation: 'クレジットカード', itemIndex: 1 }),
+    entry({ surface: 'لَوْنٌ', translation: '色', itemIndex: 2 }),
+  ];
+  const lemmaOf = new Map([
+    ['بَنْكٌ', { lemma_id: 'بَنْك_1' }],
+    ['لَوْنٌ', { lemma_id: 'لَوْن_1' }],
+  ]);
+  const { cards } = buildVocabCards(entries, lemmaOf, lexicon);
+  assert.deepEqual(
+    [...cards.values()].map((c) => [c.card_id, c.theme]),
+    [
+      ['lex:بَنْك_1', null],
+      ['vocab:scenes/08:02', null],
+      ['lex:لَوْن_1', 'colors'],
+    ],
+  );
 });
 
 test('lemma_id が付けば lex:、付かなければ vocab: の独自ID', () => {
@@ -154,7 +186,8 @@ test('直列化したカードに freq / freq_rank / gloss_en が入らない', 
   };
   const out = serializeCard(card);
   for (const key of FORBIDDEN_CARD_KEYS) assert.ok(!(key in out), `${key} が漏れている`);
-  assert.equal(Object.keys(out).length, 11);
+  // 11 欄 + unit（頻度語の束。units.mjs）
+  assert.equal(Object.keys(out).length, 12);
 });
 
 test('語根索引は root_id が null のカードを含まない', () => {

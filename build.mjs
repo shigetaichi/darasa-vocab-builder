@@ -41,6 +41,7 @@ import {
 } from './manual.mjs';
 import { applySurfaceOverrides, readSurfaceOverridesTsv } from './surface-overrides.mjs';
 import { readExcludeTsv, checkExclusions, partitionExclusions } from './exclude.mjs';
+import { readUnitsTsv, checkUnits, arrangeByUnits, summarizeUnits } from './units.mjs';
 import { serializeCards, serializeRoots, toJson, FORBIDDEN_CARD_KEYS } from './serialize.mjs';
 import { renderReport } from './report.mjs';
 
@@ -113,6 +114,7 @@ async function main() {
     PATHS.include,
     PATHS.manualCards,
     PATHS.exclude,
+    PATHS.units,
   ].map((file) => ({ file, hash: hashFile(file) }));
 
   const lexicon = readLexicon(PATHS.lexicon);
@@ -230,11 +232,24 @@ async function main() {
       ? new Set(buildFrequencyCards(freqOrder, lexicon, taken, FREQUENCY).keys())
       : new Set(),
   );
+
+  // 頻度語の束（units.mjs）。**並べ替えるだけ**で、どの語がカードになるかは変えない。
+  // 束に入れられるのは頻度補充の語だけ。教材・include.tsv・外した語と矛盾していれば止める
+  const unitRows = readUnitsTsv(PATHS.units);
+  const units = checkUnits(unitRows, lexicon, {
+    frequencyIds: new Set([...freqCards.values()].map((card) => card.lemma_id)),
+    vocabCardIds: new Set(vocabCards.keys()),
+    includeIds: new Set(includeRows.map((row) => row.lemma_id)),
+    excludedIds: excluded,
+  });
+  const arrangedFreqCards = arrangeByUnits(freqCards, units);
+
   log(
     `カード: 教材 ${vocabCards.size} 枚 / 頻度補充 ${freqCards.size} 枚` +
       (includeCards.size ? ` / 手で拾ったレンマ ${includeCards.size} 枚` : '') +
       (manualCards.size ? ` / 手で足したカード ${manualCards.size} 枚` : '') +
-      (exclusions.applied.length ? ` / 外したレンマ ${exclusions.applied.length} 件` : ''),
+      (exclusions.applied.length ? ` / 外したレンマ ${exclusions.applied.length} 件` : '') +
+      (units.order.length ? ` / 束 ${units.order.length} 個（${units.unitOf.size} 語）` : ''),
   );
   for (const row of includeSkipped) {
     log(`  include.tsv: ${row.lemma_id} は${row.reason_skipped}ので飛ばした`);
@@ -270,11 +285,12 @@ async function main() {
   const glossRows = applied.rows;
   const publishable = publishableGlosses(glossRows);
 
+  // 頻度補充は束の順に並べ替えたもの（束に入っていない語は束のあとに頻度順で続く）
   const allCards = [
     ...vocabCards.values(),
     ...includeCards.values(),
     ...manualCards.values(),
-    ...freqCards.values(),
+    ...arrangedFreqCards.values(),
   ];
   for (const card of allCards) {
     if (card.lemma_id) {
@@ -309,6 +325,8 @@ async function main() {
     ...(manualRows.length > 0 ? [`manual-cards=${hashFile(PATHS.manualCards)}`] : []),
     // 外す指定も同じ扱い。行が無ければ版の材料に入れない（カードが変わらないので）
     ...(excludeRows.length > 0 ? [`exclude=${hashFile(PATHS.exclude)}`] : []),
+    // 束も同じ扱い。並び順と `unit` が変わるので、行があれば版の材料に入れる
+    ...(unitRows.length > 0 ? [`units=${hashFile(PATHS.units)}`] : []),
     // ⚠️ **この行の形を変えない。** 変えると version が動く。
     //    MDX 本文は private 側に残ったので、arabic が書き出した sha256 を使う。
     //    `sha256(s.source)` と同じ値であり、生成される文字列は1バイトも変わらない
@@ -332,6 +350,11 @@ async function main() {
   const leakedExcluded = allCards.filter((card) => card.lemma_id && excluded.has(card.lemma_id));
   if (leakedExcluded.length > 0) {
     problems.push(`exclude.tsv のレンマがカードになっている: ${leakedExcluded.map((c) => c.card_id).join(', ')}`);
+  }
+  // 束が動かすのは頻度補充だけ。教材・include・manual に unit が付いていたら規則が崩れている
+  const strayUnit = allCards.filter((card) => card.unit && card.source !== 'frequency');
+  if (strayUnit.length > 0) {
+    problems.push(`頻度補充でないカードに束が付いている: ${strayUnit.map((c) => c.card_id).join(', ')}`);
   }
   if (problems.length > 0) {
     for (const p of problems) log(`  ✗ ${p}`);
@@ -373,6 +396,21 @@ async function main() {
     manualCards: manualCards.size,
     excludeApplied: exclusions.applied,
     excludeUnused: exclusions.unused,
+    units: summarizeUnits(allCards, units.order),
+    // 束の中身（レポートで人が見直すための一覧）。並びは cards.json と同じ
+    unitMembers: units.order.map((name) => ({
+      name,
+      cards: allCards
+        .filter((card) => card.unit === name && card.gloss_ja)
+        .map((card) => ({ diac: card.surface_diac, gloss: card.gloss_ja, theme: card.theme })),
+    })),
+    // 訳語があるのに束に入っていない頻度語。**すべての束のあと**に回るので、束に入れること
+    unbundledGlossed:
+      units.order.length > 0
+        ? allCards
+            .filter((card) => card.source === 'frequency' && card.gloss_ja && !card.unit)
+            .map((card) => ({ lemma_id: card.lemma_id, diac: card.surface_diac, gloss: card.gloss_ja }))
+        : [],
     totalCards: allCards.length,
     rootNull: allCards.filter((c) => !c.root_id).length,
     bareCollisions: findBareCollisions(allCards),

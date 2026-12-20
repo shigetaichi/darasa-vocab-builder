@@ -22,6 +22,9 @@ import { PATHS, REPO_ROOT, FREQUENCY } from './config.mjs';
 import { readVocabSource } from './vocab-source.mjs';
 import { readManualCardsTsv } from './manual.mjs';
 import { readExcludeTsv } from './exclude.mjs';
+import { readUnitsTsv } from './units.mjs';
+import { readFrequencyOrder } from './ledger.mjs';
+import { capThemeOf, themeOf } from './cards.mjs';
 import { readSurfaceOverridesTsv } from './surface-overrides.mjs';
 import { stripDiacritics } from './diacritics.mjs';
 import { FORBIDDEN_CARD_KEYS } from './serialize.mjs';
@@ -283,6 +286,80 @@ check('訳語つきのカードに、見出しが同じ組が1つも無い', () 
   return `訳語つき ${[...byFront.values()].reduce((n, ids) => n + ids.length, 0)} 枚`;
 });
 
+check('束の語が束ごとにまとまり、units.tsv の順に、束の中は頻度順に並んでいる', () => {
+  // サイトは cards.json の並び順のとおりに新しいカードを入れる。
+  // 束がばらけていたら「束ごとに入れる」が成り立たない
+  const rows = readUnitsTsv(PATHS.units);
+  if (rows.length === 0) return '束は無い';
+  const order = [];
+  for (const row of rows) if (!order.includes(row.unit)) order.push(row.unit);
+
+  const freq = cards.cards.filter((c) => c.source === 'frequency');
+  const seen = [];
+  let unbundledStarted = false;
+  for (const card of freq) {
+    if (!card.unit) {
+      unbundledStarted = true;
+      continue;
+    }
+    assert(!unbundledStarted, `束に入っていない語のあとに束の語がある: ${card.card_id}（${card.unit}）`);
+    if (seen[seen.length - 1] !== card.unit) {
+      assert(!seen.includes(card.unit), `束「${card.unit}」が2か所に割れている: ${card.card_id}`);
+      seen.push(card.unit);
+    }
+  }
+  const expected = order.filter((name) => seen.includes(name));
+  assert(
+    JSON.stringify(seen) === JSON.stringify(expected),
+    `束の順が units.tsv と違う: ${seen.slice(0, 5).join(' → ')}…`,
+  );
+
+  // 束の中は頻度順。頻度の数値は cards.json に無いので台帳から引く（ビルド時と同じ材料）
+  const rankOf = new Map(readFrequencyOrder(PATHS.lemmaFreq).map((f) => [f.lemma_id, f.rank]));
+  for (const name of seen) {
+    const ranks = freq.filter((c) => c.unit === name).map((c) => rankOf.get(c.card_id.slice(4)));
+    for (let i = 1; i < ranks.length; i += 1) {
+      assert(ranks[i - 1] < ranks[i], `束「${name}」の中が頻度順になっていない`);
+    }
+  }
+  return `束 ${seen.length} 個 / 束の語 ${freq.filter((c) => c.unit).length} 語`;
+});
+
+check('束に入っているのは頻度補充の語だけ', () => {
+  // 教材の語は教材のページの並びで、include.tsv の語は頻度順より前に出る。
+  // 束はそのどちらも動かさない
+  const stray = cards.cards.filter((c) => c.unit && c.source !== 'frequency');
+  assert(stray.length === 0, `頻度補充でないカードに束が付いている: ${stray.slice(0, 5).map((c) => c.card_id).join(', ')}`);
+  return 'なし';
+});
+
+check('訳語つきの頻度語がすべてどこかの束に入っている', () => {
+  // 束に入っていない語は、すべての束のあとに回る。訳語を manual に上げても
+  // 束に入れ忘れると、700 語以上あとまで出てこない。ここで止めて気づかせる
+  if (readUnitsTsv(PATHS.units).length === 0) return '束は無い（頻度順のまま）';
+  const unbundled = cards.cards.filter((c) => c.source === 'frequency' && c.gloss_ja && !c.unit);
+  assert(
+    unbundled.length === 0,
+    `${unbundled.length} 語: ${unbundled.slice(0, 5).map((c) => `${c.surface_diac}（${c.gloss_ja}）`).join('、')}\n` +
+      'units.tsv のどこかの束に入れること（REPORT.md §1.2 に一覧が出る）',
+  );
+  return `訳語つきの頻度語 ${cards.cards.filter((c) => c.source === 'frequency' && c.gloss_ja).length} 語すべて`;
+});
+
+check('場面のページの語に theme が無い（導入の上限をかけない）', () => {
+  // theme はサイトが「同じ種類の語は1日 N 枚まで」に使う。場面のページの語は
+  // 主題でまとまった組なので上限をかけない（cards.mjs の THEMATIC_VOCAB_DIRS）
+  let scenes = 0;
+  for (const card of cards.cards.filter((c) => c.source === 'vocab')) {
+    assert(
+      card.theme === capThemeOf(card.vocab_path),
+      `${card.card_id} の theme が規則と違う: ${card.theme}（${card.vocab_path}）`,
+    );
+    if (card.theme === null && themeOf(card.vocab_path) !== null) scenes += 1;
+  }
+  return `上限をかけない教材の語 ${scenes} 枚`;
+});
+
 check('手で拾ったレンマが重複していない', () => {
   const ids = cards.cards.map((c) => c.card_id);
   assert(new Set(ids).size === ids.length, 'card_id が重複している');
@@ -442,7 +519,7 @@ check('入力をこのリポジトリにコピーしていない', () => {
   // 台帳・訳語・教材語彙はすべて隣から読む。コピーもコミットもしない
   const tracked = git(['ls-files']).split('\n');
   const copied = tracked.filter((f) =>
-    /(^|\/)(lexicon|lemma-freq|lexicon-collisions|gloss-worklist|vocab-source|overrides|lemma)\.tsv$/.test(f),
+    /(^|\/)(lexicon|lemma-freq|lexicon-collisions|gloss-worklist|vocab-source|overrides|units|lemma)\.tsv$/.test(f),
   );
   assert(copied.length === 0, `台帳が入っている: ${copied.join(', ')}`);
   return 'なし';

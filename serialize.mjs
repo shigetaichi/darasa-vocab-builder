@@ -18,6 +18,9 @@ const CARD_KEYS = [
   'source',
   'vocab_path',
   'theme',
+  // 頻度語の束の名前（units.mjs）。束に入っていないカードは null。
+  // ⚠️ **表示と並び順のためだけにある。** サイトはこれを導入の上限にも復習にも使わない
+  'unit',
 ];
 
 /**
