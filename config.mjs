@@ -39,6 +39,11 @@ export const PATHS = {
    * 頻度を別の語に吸われて入った珍しい語や、見出しが同じになる組の片方を外す
    */
   exclude: path.join(SIBLINGS, 'darasa-vocab-cards/exclude.tsv'),
+  /**
+   * 頻度語の束。**入力**（units.mjs）。
+   * 頻度補充の語を話題ごとの束に並べ替える。束の名前は cards.json の `unit` に入る
+   */
+  units: path.join(SIBLINGS, 'darasa-vocab-cards/units.tsv'),
 
   /** 語彙の正本。lemma_id → diac / bare / key / root_id / pos */
   lexicon: path.join(SIBLINGS, 'darasa-morph/lexicon.tsv'),
@@ -125,3 +130,6 @@ export const FREQUENCY = {
  *   2 — 動詞の見出しを完了形3人称男性単数にする（語末に َ を補う。citation.mjs）
  */
 export const GENERATOR_VERSION = '2';
+// 2: 頻度語の束（`unit` を足し、頻度補充を束の順に並べる。units.mjs）と、
+//    場面のページの語の `theme` を null にした（capThemeOf）。
+//    どちらも card_id には触れない（並びと theme は card_id の材料ではない）。

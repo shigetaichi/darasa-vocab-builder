@@ -44,6 +44,7 @@ MIT の生成器を通しても由来は消えない。
 | `../darasa-vocab-cards/include.tsv` | darasa-vocab-cards | 人が拾ったレンマ。教材の直後・頻度順の前に並ぶ（→ [下記](#頻度順より前に出す)） |
 | `../darasa-vocab-cards/manual-cards.tsv` | darasa-vocab-cards | calima に無い語のカード（`manual:`） |
 | `../darasa-vocab-cards/exclude.tsv` | darasa-vocab-cards | 頻度補充から外すレンマ（→ [下記](#頻度補充から外す)） |
+| `../darasa-vocab-cards/units.tsv` | darasa-vocab-cards | 頻度語の束。頻度補充を話題ごとに並べ替える（→ [下記](#頻度語を束にする)） |
 | `../darasa-morph/lexicon.tsv` | `make handoff` | レンマの正本（`diac` / `bare` / `key` / `root_id` / `pos`） |
 | `../darasa-morph/lemma-freq.tsv` | `make handoff` | 頻度順。**ビルド時にしか使わない**（§4.14） |
 | `../darasa-gloss-ja/ja/lemma.tsv` | darasa-gloss-ja | 日本語訳。`manual` だけがカードに載る |
@@ -140,6 +141,7 @@ lemma_id が付いた → lex:مَكْتَبَة_1
 | `gloss.mjs` | 訳語オーバーレイの読み書きとバリデータ |
 | `cards.mjs` | カードの組み立て。副作用なし |
 | `exclude.mjs` | `exclude.tsv` を読み、教材の語・`include.tsv` との矛盾を止める |
+| `units.mjs` | `units.tsv` を読み、頻度補充を束の順に並べて `unit` を付ける |
 | `serialize.mjs` | キー順を固定した直列化 |
 | `report.mjs` | 生成レポート（出力先の `REPORT.md`） |
 | `build.mjs` | 全部つなぐ |
@@ -248,6 +250,40 @@ calima には、**別々の語がひとつの lex キーに同居している行
 
 全寄せで本来の語が後ろへ押し出されたとき（`كُلّ`「すべての」が頻度補充の
 333 枚目にいた）に使う。外す語と前に出す語は、たいてい組になる。
+
+## 頻度語を束にする
+
+教材の語が尽きると、頻度順の語が品詞も話題もばらばらに出てくる。
+**`../darasa-vocab-cards/units.tsv`**（`束の名前 \t lemma_id \t theme`）で、
+頻度補充の語を 15〜30 語ほどの束にまとめる。
+
+- **束の順は、表に束が最初に現れた順。** 束の中は頻度順（表の行の順は効かない）
+- 束に入っていない頻度語は、**すべての束のあと**に頻度順で続く
+- 束の名前は `cards.json` の `unit` に入る。サイトはそれを答えの面に出すだけで、
+  導入の上限にも復習にも使わない
+- **並べ替えるだけ**なので、どの語がカードになるかも `card_id` も変わらない
+- 束に入れられるのは頻度補充の語だけ。教材の語・`include.tsv` の語・外した語・
+  頻度補充になっていない語・重複した行は生成器が止める
+- 行が1つも無ければ `version` の材料に入れない
+
+束は**話題**でまとめる。同じ場面に一緒に出る語で、品詞が混ざる（病院・医師・治療・患う）。
+色・国名・数のような**同じ種類の語**を1つの束に集めると、まとめて出すことで取り違えが
+増える条件そのものになる。話題の中に同じ種類の語が混ざるときは、その行の3列目に
+`theme` を書く。サイトは教材の同じ種類のページと同じく「同じ theme は1日 N 枚まで」にし、
+同じ日の中でも続けて出さない。教材のテーマ名（`countries-nationalities` など）と同じ名前を
+書けば、その日の上限を教材のページと分け合う。
+
+`REPORT.md` §1.2 に束ごとの語数と中身（訳語つきの語）が出る。**訳語を `manual` に上げた
+頻度語は、どこかの束に入れること。** 入れ忘れるとすべての束のあとに回るので、
+`verify.mjs` が止める。
+
+### 場面のページは上限をかけない
+
+教材の語の `theme` は、そのページ名である（`topics/07-colors` → `colors`）。
+ただし**場面のページ**（`scenes/`：空港・レストラン・病院…）の語は `theme` を null にする
+（`cards.mjs` の `THEMATIC_VOCAB_DIRS`）。場面の語は主題でまとまった組で、
+まとめて学ぶと覚えやすいという報告がある。上限をかけると1ページが何日にも散らばる。
+`vocab-source.tsv` の theme 列（ページ名）はそのまま突き合わせに使う。
 
 ---
 

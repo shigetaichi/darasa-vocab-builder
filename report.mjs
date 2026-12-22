@@ -50,7 +50,7 @@ export function renderReport(s, lexicon) {
   out.push('');
   out.push('⚠️ **`freq` / `freq_rank` は cards.json に入っていない。**');
   out.push('頻度は「どの語をどの順で入れるか」を決めるためだけにビルド時に使った。');
-  out.push('カードの並び順（教材 → 頻度順）がその情報を担う。');
+  out.push('カードの並び順（教材 → 頻度語。頻度語は束ごと、束の中は頻度順）がその情報を担う。');
   out.push('');
 
   // 外す指定が1行も無いときは節ごと出さない（REPORT.md の差分を増やさない）
@@ -79,6 +79,58 @@ export function renderReport(s, lexicon) {
       out.push(excludeUnused.map((e) => `- \`${e.lemma_id}\``).join('\n'));
       out.push('');
     }
+  }
+
+  // 束が1つも無いときは節ごと出さない（REPORT.md の差分を増やさない）
+  const units = s.units ?? [];
+  if (units.length) {
+    out.push('### 1.2 頻度語の束（`units.tsv`）');
+    out.push('');
+    out.push('頻度補充の語を、話題ごとの束に並べ替えた。束は上から順に入り、束の中は頻度順である。');
+    out.push('束に入っていない語は、すべての束のあとに頻度順で続く。');
+    out.push('**並べ替えただけで、どの語がカードになるかも card_id も変わらない。**');
+    out.push('');
+    out.push('「同じ種類の語」は、束の中に混ざった同位語（国籍の形容詞・数など）に付けた印である。');
+    out.push('印の付いた語は、教材の同じ種類のページと同じく1日に入る枚数が制限される。');
+    out.push('');
+    out.push(table([
+      ['#', '束', '語数', '訳語つき', '同じ種類の語'],
+      ['---:', '---', '---:', '---:', '---'],
+      ...units.map((u, i) => [
+        i + 1,
+        u.name,
+        u.cards,
+        u.glossed,
+        Object.keys(u.themes).length
+          ? Object.entries(u.themes)
+              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+              .map(([theme, n]) => `\`${theme}\` ${n}`)
+              .join('、')
+          : '—',
+      ]),
+    ]));
+    out.push('');
+    out.push(`束に入っている語: ${units.reduce((n, u) => n + u.cards, 0)} 語` +
+      `（訳語つき ${units.reduce((n, u) => n + u.glossed, 0)} 語）`);
+    out.push('');
+
+    const unbundled = s.unbundledGlossed ?? [];
+    if (unbundled.length) {
+      out.push(`⚠️ **訳語があるのに束に入っていない頻度語が ${unbundled.length} 語ある。**`);
+      out.push('このままだと、すべての束のあとに回る。`units.tsv` のどこかの束に入れること。');
+      out.push('');
+      out.push(unbundled.map((u) => `- ${u.diac}（${u.gloss}） \`${u.lemma_id}\``).join('\n'));
+      out.push('');
+    }
+
+    // 束の中身。units.tsv を見直すときは、lemma_id の列よりこちらのほうが読みやすい
+    out.push('#### 束の中身（訳語つきの語だけ。入る順）');
+    out.push('');
+    for (const [i, u] of (s.unitMembers ?? []).entries()) {
+      const words = u.cards.map((c) => `${c.diac} ${c.gloss}${c.theme ? ` 〔${c.theme}〕` : ''}`);
+      out.push(`${i + 1}. **${u.name}**（${u.cards.length}）: ${words.join(' ／ ')}`);
+    }
+    out.push('');
   }
 
   out.push('## 2. 抽出');
