@@ -13,6 +13,9 @@
 // ⚠️ **lemma_id を動かさない。** 動かすと card_id が変わり、学習履歴が別のカードへ移る
 //    （CLAUDE.md A-1）。ここが直すのは見出しと、そこから導く `bare` / `key` だけである。
 //
+// ⚠️ **動詞の語末の母音はここに書かない。** 生成器が規則で補う（citation.mjs）。
+//    ذَهَب → ذَهَبَ のような行は「規則と同じ」として止まる。
+//
 // ⚠️ **同音語の選び直しはここではない。** それは `overrides.tsv`（見出し → lemma_id）で、
 //    「どのレンマを採るか」を決める。こちらは「採ったレンマをどう表示するか」である。
 //
@@ -23,6 +26,7 @@
 import fs from 'node:fs';
 
 import { stripDiacritics } from './diacritics.mjs';
+import { verbCitationForm } from './citation.mjs';
 
 /**
  * `surface-overrides.tsv` を読む。
@@ -90,6 +94,19 @@ export function applySurfaceOverrides(lexicon, rows, analyzed) {
       throw new Error(
         `${where}: 台帳の見出しと同じである: ${row.lemma_id} → ${row.surface_diac}\n` +
           '  上流が直ったのなら、この行を消すこと',
+      );
+    }
+
+    // 動詞は生成器が完了形3人称男性単数で出す（citation.mjs）。
+    // 規則と同じ見出しを書いた行は、もう要らない。上と同じ理由で黙って通さない
+    if (
+      lex.pos === 'verb' &&
+      verbCitationForm(lex.diac).normalize('NFC') === row.surface_diac.normalize('NFC')
+    ) {
+      throw new Error(
+        `${where}: 動詞の見出しの規則（語末に َ を補う）と同じである: ` +
+          `${row.lemma_id} → ${row.surface_diac}\n` +
+          '  生成器が同じ見出しを作るので、この行を消すこと（citation.mjs）',
       );
     }
 

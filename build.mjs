@@ -40,6 +40,7 @@ import {
   readManualCardsTsv,
 } from './manual.mjs';
 import { applySurfaceOverrides, readSurfaceOverridesTsv } from './surface-overrides.mjs';
+import { applyVerbCitationForms } from './citation.mjs';
 import { readExcludeTsv, checkExclusions, partitionExclusions } from './exclude.mjs';
 import { readUnitsTsv, checkUnits, arrangeByUnits, summarizeUnits } from './units.mjs';
 import { serializeCards, serializeRoots, toJson, FORBIDDEN_CARD_KEYS } from './serialize.mjs';
@@ -190,6 +191,16 @@ async function main() {
   for (const o of surfaceOverridesApplied) {
     log(`見出しの差し替え: ${o.lemma_id} ${o.from} → ${o.to}`);
   }
+
+  // ---- 動詞の見出し ----------------------------------------------------------
+  // 台帳の動詞は語末の短母音を持たない（ذَهَب）。完了形3人称男性単数（ذَهَبَ）にする。
+  // ⚠️ **差し替えの後に置く。** 人が差し替えたレンマには触らない（citation.mjs）。
+  //    足すのは語末の َ だけなので lemma_id / bare / key は変わらず、card_id も動かない
+  const verbCitationApplied = applyVerbCitationForms(
+    lexicon,
+    new Set(surfaceOverridesApplied.map((o) => o.lemma_id)),
+  );
+  log(`動詞の見出し: ${verbCitationApplied.size} レンマに語末の َ を補った`);
 
   // ---- カード ---------------------------------------------------------------
   const { cards: vocabCards, seeds, surfaceToCard } = buildVocabCards(entries, lemmaOf, lexicon);
@@ -418,6 +429,10 @@ async function main() {
     homographPicks,
     overrideApplied,
     surfaceOverridesApplied,
+    verbCitation: {
+      lemmas: verbCitationApplied.size,
+      cards: allCards.filter((c) => c.lemma_id && verbCitationApplied.has(c.lemma_id)).length,
+    },
     // 表に書いてあるのにカードが1枚も無いレンマ。**止めない**（頻度の範囲を
     // 狭めれば起こりうる）が、放っておくと古い行が黙って残るのでレポートに出す
     surfaceOverridesUnused: surfaceOverridesApplied.filter(

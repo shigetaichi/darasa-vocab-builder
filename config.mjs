@@ -124,6 +124,10 @@ export const FREQUENCY = {
  * ⚠️ **リポジトリを分けたことでは上げない。** 生成の入力も規則も変わっておらず、
  *    上げると `cards.json` の version が動いて移行の検査（MIGRATION-REPOS.md M2）が
  *    骨抜きになる。
+ *
+ * 版の履歴:
+ *   1 — 初版
+ *   2 — 動詞の見出しを完了形3人称男性単数にする（語末に َ を補う。citation.mjs）
  */
 export const GENERATOR_VERSION = '2';
 // 2: 頻度語の束（`unit` を足し、頻度補充を束の順に並べる。units.mjs）と、

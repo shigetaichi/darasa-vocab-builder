@@ -112,6 +112,26 @@ test('台帳の見出しと同じ行は止める（上流が直ったら行を�
   );
 });
 
+test('動詞の規則（語末に َ を補う）と同じ行は止める（生成器が同じ見出しを作るので要らない）', () => {
+  // 以前は طَلَب-u_1 → طَلَبَ のように1語ずつ書いていた。citation.mjs が規則で補う
+  assert.throws(
+    () => applySurfaceOverrides(makeLexicon(), [row({ surface_diac: 'راوَنْدَ' })], analyzed),
+    /動詞の見出しの規則/,
+  );
+});
+
+test('名詞には動詞の規則を当てない（語末に َ を付けた見出しでも止めない）', () => {
+  const lexicon = makeLexicon();
+  const analyzedNoun = new Map([['كِتابَ', { key: 'كتاب', analyses: [{ lemma_id: 'كِتاب_1' }] }]]);
+  const applied = applySurfaceOverrides(
+    lexicon,
+    [row({ lemma_id: 'كِتاب_1', surface_diac: 'كِتابَ' })],
+    analyzedNoun,
+  );
+  assert.equal(applied.length, 1);
+  assert.equal(lexicon.byId.get('كِتاب_1').diac, 'كِتابَ');
+});
+
 test('見出しが空の行は止める', () => {
   assert.throws(
     () => applySurfaceOverrides(makeLexicon(), [row({ surface_diac: '' })], analyzed),
