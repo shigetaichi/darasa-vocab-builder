@@ -128,8 +128,8 @@ export const FREQUENCY = {
  * 版の履歴:
  *   1 — 初版
  *   2 — 動詞の見出しを完了形3人称男性単数にする（語末に َ を補う。citation.mjs）
+ *   3 — 頻度語の束（`unit` を足し、頻度補充を束の順に並べる。units.mjs）と、
+ *       場面のページの語の `theme` を null にする（capThemeOf）。
+ *       どちらも card_id には触れない（並びと theme は card_id の材料ではない）
  */
-export const GENERATOR_VERSION = '2';
-// 2: 頻度語の束（`unit` を足し、頻度補充を束の順に並べる。units.mjs）と、
-//    場面のページの語の `theme` を null にした（capThemeOf）。
-//    どちらも card_id には触れない（並びと theme は card_id の材料ではない）。
+export const GENERATOR_VERSION = '3';
