@@ -131,5 +131,7 @@ export const FREQUENCY = {
  *   3 — 頻度語の束（`unit` を足し、頻度補充を束の順に並べる。units.mjs）と、
  *       場面のページの語の `theme` を null にする（capThemeOf）。
  *       どちらも card_id には触れない（並びと theme は card_id の材料ではない）
+ *   4 — 見出しの型（`pattern`）を足す（patterns.mjs）。見出しを書き表している型だけを採り、
+ *       決められなければ null。card_id には触れない
  */
-export const GENERATOR_VERSION = '3';
+export const GENERATOR_VERSION = '4';

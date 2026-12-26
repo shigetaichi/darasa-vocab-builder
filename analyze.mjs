@@ -63,8 +63,14 @@ function trim(body) {
   };
 }
 
-/** morphcli を1回だけ起動して、渡した語をまとめて解析する */
-function runMorphcli(words, { log }) {
+/**
+ * morphcli を1回だけ起動して、渡した語をまとめて解析する。
+ *
+ * `shape` は応答から何を残すか。既定は上の trim（`.cache/analyze.json` の形）。
+ * 型（patterns.mjs）は別の列が要るので、自分の shape を渡して別のキャッシュに置く。
+ * **analyze.json の形はここでは変えない。**
+ */
+export function runMorphcli(words, { log = () => {}, shape = trim } = {}) {
   if (words.length === 0) return new Map();
 
   // 1行1語で標準入力に流す。CLI 側は空行を飛ばす。
@@ -108,7 +114,7 @@ function runMorphcli(words, { log }) {
       throw new Error(`morphcli の出力が JSON ではない: ${err.message}\n  ${line.slice(0, 200)}`);
     }
     // 並び順ではなく query で引き当てる（取りこぼしを黙って通さない）
-    out.set(body.query, trim(body));
+    out.set(body.query, shape(body));
   }
   return out;
 }

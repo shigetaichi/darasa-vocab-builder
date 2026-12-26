@@ -43,6 +43,7 @@ import { applySurfaceOverrides, readSurfaceOverridesTsv } from './surface-overri
 import { applyVerbCitationForms } from './citation.mjs';
 import { readExcludeTsv, checkExclusions, partitionExclusions } from './exclude.mjs';
 import { readUnitsTsv, checkUnits, arrangeByUnits, summarizeUnits } from './units.mjs';
+import { attachPatterns } from './patterns.mjs';
 import { serializeCards, serializeRoots, toJson, FORBIDDEN_CARD_KEYS } from './serialize.mjs';
 import { renderReport } from './report.mjs';
 
@@ -310,6 +311,18 @@ async function main() {
     }
   }
 
+  // ---- 型 -------------------------------------------------------------------
+  // 見出しが確定したあと（差し替え・動詞の語末の َ を済ませたあと）に付ける。
+  // 型はカードに出る見出しを書き表すものだけを採る（patterns.mjs）。
+  // ⚠️ 表示のためだけ。card_id にも version の材料にも触れない
+  const patternStats = attachPatterns(allCards, { refresh: REFRESH, log });
+  log(
+    `型: ${patternStats.counts.ok} 枚に付けた（訳語つき ${patternStats.glossed.withPattern} / ${patternStats.glossed.total}）` +
+      ` / 見出しと合わない ${patternStats.counts.mismatch} / 語根の位置の取り違え ${patternStats.counts.misaligned}` +
+      ` / 決められない ${patternStats.counts.ambiguous} / 候補なし ${patternStats.counts['no-candidate']}` +
+      ` / 名詞・動詞・形容詞でない ${patternStats.counts.pos} / レンマなし ${patternStats.counts.noLemma}`,
+  );
+
   // ---- 版（入力のハッシュ）---------------------------------------------------
   // ⚠️ 版が上がっても card_id は変わらない（§4.13）。
   //    版はカードの追加・訳語の更新を意味するのであって、識別子の変更ではない。
@@ -424,6 +437,7 @@ async function main() {
         : [],
     totalCards: allCards.length,
     rootNull: allCards.filter((c) => !c.root_id).length,
+    patterns: patternStats,
     bareCollisions: findBareCollisions(allCards),
     diacCollisions: findDiacCollisions(allCards),
     homographPicks,

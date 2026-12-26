@@ -186,8 +186,8 @@ test('直列化したカードに freq / freq_rank / gloss_en が入らない', 
   };
   const out = serializeCard(card);
   for (const key of FORBIDDEN_CARD_KEYS) assert.ok(!(key in out), `${key} が漏れている`);
-  // 11 欄 + unit（頻度語の束。units.mjs）
-  assert.equal(Object.keys(out).length, 12);
+  // 11 欄 + unit（頻度語の束。units.mjs）+ pattern（見出しの型。patterns.mjs）
+  assert.equal(Object.keys(out).length, 13);
 });
 
 test('語根索引は root_id が null のカードを含まない', () => {
