@@ -177,6 +177,29 @@ export function renderReport(s, lexicon) {
   out.push(`語根ごとの索引（roots.json）: ${s.roots} 語根。`);
   out.push('');
 
+  if (s.patterns) {
+    const p = s.patterns;
+    out.push('### 3.1 型（`pattern`）');
+    out.push('');
+    out.push(`型が付いたカード: **${p.counts.ok} / ${p.total}**（訳語つき **${p.glossed.withPattern} / ${p.glossed.total}**）`);
+    out.push('');
+    out.push('見出しを書き表している型だけを載せる（patterns.mjs）。付かなかった内訳:');
+    out.push('');
+    out.push(table([
+      ['理由', '枚数'],
+      ['---', '---:'],
+      ['型が見出しと合わない（calima の型が別の綴りを指している）', p.counts.mismatch],
+      ['語根の位置を取り違えている（`مُمَرِّض` の `1ُمَ2ِّ3` のように強い子音が文字で出ている）', p.counts.misaligned],
+      ['合う型が2つ以上あり、決められない', p.counts.ambiguous],
+      ['同じレンマの候補に型が無い（外来語など）', p.counts['no-candidate']],
+      ['名詞・動詞・形容詞でない（前置詞・疑問詞・副詞・固有名詞）', p.counts.pos],
+      ['レンマが無い（`vocab:` / `manual:`）', p.counts.noLemma],
+    ]));
+    out.push('');
+    out.push('サイトは型を答えの面に出すだけで、出題の順にも間隔にも使わない。');
+    out.push('');
+  }
+
   out.push('## 4. 表記の衝突');
   out.push('');
   out.push(`無母音（解析器の \`key\`）が衝突する組: **${s.bareCollisions.length} 組**`);

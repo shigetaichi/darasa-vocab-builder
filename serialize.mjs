@@ -15,6 +15,9 @@ const CARD_KEYS = [
   'note',
   'pos',
   'root_id',
+  // 見出しの型（patterns.mjs）。数字が語根の何番目の子音か（`مَ1ْ2َ3`）。決められなければ null。
+  // ⚠️ **表示のためだけにある。** サイトは答えの面に出すだけで、出題の順にも間隔にも使わない
+  'pattern',
   'source',
   'vocab_path',
   'theme',

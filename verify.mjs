@@ -28,6 +28,7 @@ import { capThemeOf, themeOf } from './cards.mjs';
 import { readSurfaceOverridesTsv } from './surface-overrides.mjs';
 import { stripDiacritics } from './diacritics.mjs';
 import { FORBIDDEN_CARD_KEYS } from './serialize.mjs';
+import { fitsSurface, isMisaligned, PATTERN_POS } from './patterns.mjs';
 
 let failures = 0;
 const results = [];
@@ -358,6 +359,24 @@ check('場面のページの語に theme が無い（導入の上限をかけな
     if (card.theme === null && themeOf(card.vocab_path) !== null) scenes += 1;
   }
   return `上限をかけない教材の語 ${scenes} 枚`;
+});
+
+check('型（pattern）は見出しを書き表しているものだけで、Buckwalter を含まない', () => {
+  // 型は答えの面に出る。見出しと合わない型を出すと、別の種類の語の課へつないでしまう（patterns.mjs）
+  let withPattern = 0;
+  for (const card of cards.cards) {
+    assert('pattern' in card, `${card.card_id} に pattern の欄が無い`);
+    if (card.pattern === null) continue;
+    withPattern += 1;
+    assert(typeof card.pattern === 'string' && /[1-4]/.test(card.pattern), `${card.card_id} の型に語根の位置が無い: ${card.pattern}`);
+    // 数字 1〜4 以外はアラビア文字と記号だけ（Buckwalter の * $ < > や英字は学習者が読めないので出さない）
+    assert(/^[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF1-4]+$/.test(card.pattern), `${card.card_id} の型に想定外の文字: ${card.pattern}`);
+    assert(card.card_id.startsWith('lex:'), `${card.card_id} はレンマが無いのに型がある`);
+    assert(fitsSurface(card.pattern, card.surface_diac), `${card.card_id} の型が見出しと合わない: ${card.pattern} / ${card.surface_diac}`);
+    assert(!isMisaligned(card.pattern), `${card.card_id} の型は語根の位置を取り違えている: ${card.pattern}`);
+    assert(PATTERN_POS.has(card.pos), `${card.card_id} は名詞・動詞・形容詞でないのに型がある: ${card.pos}`);
+  }
+  return `型あり ${withPattern} / ${cards.cards.length} 枚`;
 });
 
 check('手で拾ったレンマが重複していない', () => {
